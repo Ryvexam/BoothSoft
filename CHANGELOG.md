@@ -1,11 +1,17 @@
 ## [Unreleased]
 
 ### Added
+- Camera extension point (`docs/EXTENSIONS.md`, roadmap A1.0): the application lives in the library (`boothsoft::app::run(Extensions)`), and an operator's own build can add camera providers (`camera::CameraProvider`). A source can now take the photo itself and return the device's own JPEG file, rest while the booth sleeps, be kept awake, and report model, power and photo size (shown in Maintenance › Camera). The public executable is unchanged (webcams).
+- A camera's own JPEG file is kept byte for byte as the original (no second compression) and decoded only at the size the print needs (1/2, 1/4 or 1/8 for large files); a file cut short is refused instead of printed half grey.
 - Online photo sending (optional, off by default; `docs/specs/GALLERY_UPLOAD.md`): Data & export › "Send online" sends an event's ZIP to the operator's own website, which publishes a private gallery. Website address and booth key in maintenance (key kept in its own file, never shown again), connection test, owner's 6-digit two-factor code on a touch keypad, booking check before sending, pieces retried after network cuts, gallery link and QR code at the end. Only network exit of BoothSoft, always started by hand. New dependencies: `ureq` (rustls), `sha2`, `qrcode`.
 - Camera self-repair: a camera that stops answering (cable, battery, power) is reconnected in the background (every 2 s, then 5 s); the pause screen has no button any more and goes back to the live view by itself.
 - Disk guard: warning under 5 GB free, no new session under 500 MB (calm message for guests); stored events listed with their size in Data & export, deletable with confirmation.
 - Event export as one ZIP (Data & export › Stored events): photos, prints, guest book videos and manifests, written in the background with a progress bar; photos and videos stored without recompression, the ZIP only appears once complete.
 - Guest book switch on its own maintenance page; version shown next to "Maintenance".
+
+### Changed
+- Photos are encoded by libjpeg-turbo instead of the pure Rust encoder, same quality factor and full chroma (4:4:4): encoding is about 5 times faster, and a photo with its frame takes 68 ms of processing instead of 248 ms (720p capture; PSNR 40.85 dB vs 40.82 dB before).
+- Asleep with automatic wake-up, the camera is looked at as a tiny grey image (1/8 scale, luma only): 3 times less CPU while the booth sleeps (1.2 % → 0.4 % of one core).
 
 ## [0.17.0] - 2026-11-15
 

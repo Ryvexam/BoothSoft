@@ -9,6 +9,7 @@
 /// Modified versions must keep an equally prominent display.
 pub const ATTRIBUTION: &str = "BoothSoft, créé par Dôm'Booth — dombooth.com";
 
+pub mod app;
 pub mod audio;
 pub mod autostart;
 pub mod avi;
@@ -22,6 +23,7 @@ pub mod gallery_upload;
 pub mod guestbook;
 pub mod i18n;
 pub mod image_io;
+mod kiosk;
 pub mod log;
 pub mod watchdog;
 pub mod mjpeg;

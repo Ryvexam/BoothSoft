@@ -13,7 +13,7 @@ fn main() -> ExitCode {
         eprintln!("Usage: boothsoft-doctor [--json]");
         return ExitCode::from(2);
     }
-    let cameras = camera::list_cameras();
+    let cameras = camera::list_cameras(&[]);
     let printers = printer::list_printers();
     let failed = cameras.is_err() || printers.is_err();
 

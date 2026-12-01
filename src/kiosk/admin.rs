@@ -7,7 +7,7 @@
 //! one scrolling page of cards, and a sticky save bar while edits are pending.
 //! Everything is touch-sized (44 px targets) because the booth has no keyboard.
 use super::*;
-use boothsoft::model::{EventSlot, Settings};
+use crate::model::{EventSlot, Settings};
 use eframe::egui::{Align, FontId, Layout, Margin, Sense, StrokeKind, UiBuilder};
 
 mod upload;
@@ -257,7 +257,7 @@ fn date_stepper(ui: &mut egui::Ui, pal: &Pal, value: &mut String) {
     let mut days = i64::from(date.num_days_from_ce());
     let show = |d: i64| chrono::NaiveDate::from_num_days_from_ce_opt(i32::try_from(d).unwrap_or(0)).map_or_else(String::new, |d|
         {
-            let (day, month) = (boothsoft::i18n::weekday_short(d.weekday().num_days_from_monday() as usize), boothsoft::i18n::month_short(d.month0() as usize));
+            let (day, month) = (crate::i18n::weekday_short(d.weekday().num_days_from_monday() as usize), crate::i18n::month_short(d.month0() as usize));
             tr!(fr: format!("{day} {} {month} {}", d.day(), d.year()), en: format!("{day}, {month} {}, {}", d.day(), d.year()))
         });
     if stepper_wide(ui, pal, &mut days, 160.0, show) {
@@ -477,7 +477,7 @@ impl Kiosk {
 
     fn refresh_devices(&mut self, ctx: &egui::Context) {
         self.device_status = tr!(fr: "Recherche des appareils…", en: "Looking for devices…").into();
-        self.device_scan = Some(devices::scan(ctx.clone()));
+        self.device_scan = Some(devices::scan(ctx.clone(), Arc::clone(&self.providers)));
         self.devices_scanned = true;
     }
 
@@ -586,7 +586,7 @@ impl Kiosk {
     }
 
     fn unlock_admin(&mut self) {
-        boothsoft::log::info("Maintenance unlocked");
+        crate::log::info("Maintenance unlocked");
         self.admin_authorized = true;
         self.admin_saved = Some(self.storage.settings.clone());
         self.admin_section = AdminSection::Overview;
@@ -598,9 +598,29 @@ impl Kiosk {
         if chosen.is_empty() { self.system_printer.clone() } else { Some(chosen.to_owned()) }
     }
 
+    /// The camera chosen in the settings, when the last search found it.
+    fn selected_camera(&self) -> Option<&camera::CameraDevice> {
+        let settings = &self.storage.settings;
+        self.cameras.iter().find(|c| c.index == settings.camera_index && c.provider == settings.camera_provider)
+    }
+
+    /// « Sur secteur », « Batterie 42 % », and the photo size, when the camera reports them.
+    fn camera_info_label(&self) -> Option<String> {
+        let info = &self.camera_info;
+        let mut parts = Vec::new();
+        if !info.model.is_empty() { parts.push(info.model.clone()); }
+        match info.power {
+            camera::Power::Mains => parts.push(tr!(fr: "sur secteur", en: "mains power").to_owned()),
+            camera::Power::Battery(level) => parts.push(tr!(fr: format!("batterie {level} %"), en: format!("battery {level}%"))),
+            camera::Power::Unknown => {}
+        }
+        if let Some((width, height)) = info.photo_size { parts.push(format!("photos {width} × {height}")); }
+        (!parts.is_empty()).then(|| parts.join(" · "))
+    }
+
     fn camera_label(&self) -> String {
         if self.storage.settings.demo_mode { return tr!(fr: "Mode démo", en: "Demo mode").into(); }
-        self.cameras.iter().find(|c| c.index == self.storage.settings.camera_index)
+        self.selected_camera()
             .map_or_else(|| tr!(fr: format!("Caméra n°{} (non détectée)", self.storage.settings.camera_index), en: format!("Camera #{} (not found)", self.storage.settings.camera_index)), |c| c.name.clone())
     }
 
@@ -631,7 +651,7 @@ impl Kiosk {
     /// Back to the guests. Only called once nothing is left unsaved.
     fn leave_admin(&mut self) {
         if !self.storage.settings.demo_mode {
-            self.camera.send(CameraCommand::Start { index: self.storage.settings.camera_index });
+            self.camera.send(CameraCommand::Start { provider: self.storage.settings.camera_provider.clone(), index: self.storage.settings.camera_index });
             self.camera.send(CameraCommand::SetFrameRate(self.storage.settings.live_fps));
         }
         self.admin_authorized = false;
@@ -668,7 +688,7 @@ impl Kiosk {
             self.unlock_admin();
         } else {
             self.failed_pin_attempts = self.failed_pin_attempts.saturating_add(1);
-            boothsoft::log::info(format!("Maintenance: wrong PIN ({} in a row)", self.failed_pin_attempts));
+            crate::log::info(format!("Maintenance: wrong PIN ({} in a row)", self.failed_pin_attempts));
             self.status = tr!(fr: "Code incorrect", en: "Wrong code").into();
             if self.failed_pin_attempts >= 5 {
                 self.pin_blocked_until = Some(Instant::now() + Duration::from_secs(60));
@@ -893,7 +913,7 @@ impl Kiosk {
                 let printing = self.storage.settings.print_enabled;
                 let printer_ok = !printing || self.effective_printer().is_some();
                 pill(ui, pal, if !printing { tr!(fr: "Impression désactivée", en: "Printing off") } else if printer_ok { tr!(fr: "Imprimante prête", en: "Printer ready") } else { tr!(fr: "Pas d'imprimante", en: "No printer") }, printer_ok);
-                let camera_ok = self.storage.settings.demo_mode || self.cameras.iter().any(|c| c.index == self.storage.settings.camera_index);
+                let camera_ok = self.storage.settings.demo_mode || self.selected_camera().is_some();
                 pill(ui, pal, if self.storage.settings.demo_mode { tr!(fr: "Mode démo", en: "Demo mode") } else if camera_ok { tr!(fr: "Caméra prête", en: "Camera ready") } else { tr!(fr: "Pas de caméra", en: "No camera") }, camera_ok);
             }
         });
@@ -927,7 +947,7 @@ impl Kiosk {
             ui.spacing_mut().item_spacing.y = 2.0;
             let faint = ui::alpha(pal.side_ink, 140);
             ui.label(text(if self.software_renderer() { tr!(fr: "Rendu logiciel (sans GPU)", en: "Software rendering (no GPU)") } else { tr!(fr: "Rendu GPU", en: "GPU rendering") }, 12.5, faint));
-            ui.label(text(format!("{} · v{}", boothsoft::ATTRIBUTION, env!("CARGO_PKG_VERSION")), 12.5, faint));
+            ui.label(text(format!("{} · v{}", crate::ATTRIBUTION, env!("CARGO_PKG_VERSION")), 12.5, faint));
             if let Some(active) = theme::active() {
                 ui.label(strong(tr!(fr: format!("Thème {}", active.config.name), en: format!("Theme {}", active.config.name)), 13.5, pal.side_ink));
             }
@@ -1067,7 +1087,7 @@ impl Kiosk {
         let printing = self.storage.settings.print_enabled;
         let left = self.prints_left();
         let photos: usize = self.storage.sessions.iter().map(|s| s.shots.len()).sum();
-        let camera_ok = self.storage.settings.demo_mode || self.cameras.iter().any(|c| c.index == self.storage.settings.camera_index);
+        let camera_ok = self.storage.settings.demo_mode || self.selected_camera().is_some();
         let tiles: [(&str, String, String, bool, AdminSection); 6] = [
             (tr!(fr: "Caméra", en: "Camera"), self.camera_label(), tr!(fr: format!("Live {} images/s", self.storage.settings.live_fps), en: format!("Live {} fps", self.storage.settings.live_fps)), camera_ok, AdminSection::Camera),
             (tr!(fr: "Imprimante", en: "Printer"), if !printing { tr!(fr: "Impression désactivée", en: "Printing off").into() } else { printer.clone().unwrap_or_else(|| tr!(fr: "Aucune détectée", en: "None found").into()) },
@@ -1319,8 +1339,8 @@ impl Kiosk {
 
     fn page_camera(&mut self, ui: &mut egui::Ui, pal: &Pal) {
         // Interface language: the computer's (if available) or a fixed one; applied at once.
-        let system = boothsoft::i18n::system();
-        let mut choice = match self.storage.settings.language { boothsoft::i18n::LanguageSetting::Auto => 0u8, boothsoft::i18n::LanguageSetting::En => 1, boothsoft::i18n::LanguageSetting::Fr => 2 };
+        let system = crate::i18n::system();
+        let mut choice = match self.storage.settings.language { crate::i18n::LanguageSetting::Auto => 0u8, crate::i18n::LanguageSetting::En => 1, crate::i18n::LanguageSetting::Fr => 2 };
         let auto_hint = match system {
             Some(lang) => tr!(fr: format!("Automatique : langue de l'ordinateur ({}).", lang.native_name()), en: format!("Automatic: the computer's language ({}).", lang.native_name())),
             None => tr!(fr: "Automatique : l'ordinateur n'est ni en anglais ni en français, la borne est en anglais.".to_owned(), en: "Automatic: the computer is neither in English nor French, so the booth uses English.".to_owned()),
@@ -1330,7 +1350,7 @@ impl Kiosk {
                 segmented_wide(ui, pal, &mut choice, &[(0, tr!(fr: "Auto", en: "Auto")), (1, "English"), (2, "Français")]);
             });
         });
-        self.storage.settings.language = match choice { 1 => boothsoft::i18n::LanguageSetting::En, 2 => boothsoft::i18n::LanguageSetting::Fr, _ => boothsoft::i18n::LanguageSetting::Auto };
+        self.storage.settings.language = match choice { 1 => crate::i18n::LanguageSetting::En, 2 => crate::i18n::LanguageSetting::Fr, _ => crate::i18n::LanguageSetting::Auto };
         card(ui, pal, tr!(fr: "Appareil photo", en: "Camera"), "", |ui| {
             let hint = if self.device_scan.is_some() { tr!(fr: "Recherche…", en: "Searching…").to_owned() } else { tr!(fr: format!("{} caméra(s) détectée(s)", self.cameras.len()), en: format!("{} camera(s) found", self.cameras.len())) };
             row(ui, pal, tr!(fr: "Caméra", en: "Camera"), &hint, |ui| {
@@ -1338,11 +1358,22 @@ impl Kiosk {
                 egui::ComboBox::from_id_salt("system-camera").width(260.0)
                     .selected_text(text(self.camera_label(), 15.0, pal.ink))
                     .show_ui(ui, |ui| {
+                        let settings = &mut self.storage.settings;
                         for camera in &self.cameras {
-                            ui.selectable_value(&mut self.storage.settings.camera_index, camera.index, &camera.name);
+                            let selected = camera.index == settings.camera_index && camera.provider == settings.camera_provider;
+                            if ui.selectable_label(selected, &camera.name).clicked() {
+                                settings.camera_index = camera.index;
+                                settings.camera_provider.clone_from(&camera.provider);
+                            }
                         }
                     });
             });
+            if let Some(info) = self.camera_info_label().filter(|_| !self.storage.settings.demo_mode && !self.camera_lost) {
+                divider(ui, pal);
+                let low = matches!(self.camera_info.power, camera::Power::Battery(level) if level <= 20);
+                ui.label(text(if low { tr!(fr: format!("{info} — batterie faible : branchez l'appareil sur secteur."), en: format!("{info} — low battery: plug the camera into mains power.")) } else { info },
+                    14.0, if low { pal.warn } else { pal.muted }));
+            }
             divider(ui, pal);
             row(ui, pal, tr!(fr: "Mode démo", en: "Demo mode"), tr!(fr: "Photos de démonstration, sans caméra branchée.", en: "Demo photos, no camera plugged in."), |ui| {
                 toggle(ui, pal, &mut self.storage.settings.demo_mode);
@@ -1365,10 +1396,10 @@ impl Kiosk {
                 toggle(ui, pal, &mut self.storage.settings.fullscreen);
             });
             divider(ui, pal);
-            let mut on = *self.autostart.get_or_insert_with(boothsoft::autostart::is_enabled);
+            let mut on = *self.autostart.get_or_insert_with(crate::autostart::is_enabled);
             row(ui, pal, tr!(fr: "Lancer au démarrage de l'ordinateur", en: "Start with the computer"), tr!(fr: "L'ordinateur s'allume, BoothSoft s'ouvre en plein écran sur l'événement du planning. Appliqué immédiatement.", en: "The computer starts, BoothSoft opens full screen on the scheduled event. Applied immediately."), |ui| {
                 if toggle(ui, pal, &mut on) {
-                    match boothsoft::autostart::set(on) {
+                    match crate::autostart::set(on) {
                         Ok(()) => {
                             self.autostart = Some(on);
                             self.status = if on { tr!(fr: "BoothSoft se lancera au démarrage", en: "BoothSoft will start with the computer").into() } else { tr!(fr: "Lancement au démarrage désactivé", en: "Start with the computer turned off").into() };
@@ -1469,7 +1500,7 @@ impl Kiosk {
         self.card_events_on_disk(ui, pal);
         self.card_gallery_upload(ui, pal);
         let photos: usize = self.storage.sessions.iter().map(|session| session.shots.len()).sum();
-        let messages = boothsoft::guestbook::list(&self.storage.root.join("sessions").join(self.current_event().folder));
+        let messages = crate::guestbook::list(&self.storage.root.join("sessions").join(self.current_event().folder));
         let message_seconds: f64 = messages.iter().map(|m| m.info.seconds).sum();
         card(ui, pal, tr!(fr: "Photos et messages", en: "Photos and messages"), "", |ui| {
             row(ui, pal, tr!(fr: "Séances enregistrées", en: "Saved sessions"), "", |ui| { ui.label(strong(self.storage.sessions.len().to_string(), 17.0, pal.ink)); });
@@ -1484,8 +1515,8 @@ impl Kiosk {
             divider(ui, pal);
             ui.label(text(tr!(fr: format!("Version : BoothSoft {}", env!("CARGO_PKG_VERSION")), en: format!("Version: BoothSoft {}", env!("CARGO_PKG_VERSION"))), 13.5, pal.muted));
             ui.label(text(tr!(fr: format!("Stockage : {}", self.storage.disk_location().display()), en: format!("Storage: {}", self.storage.disk_location().display())), 13.5, pal.muted));
-            if let Some(logs) = boothsoft::log::directory() {
-                ui.label(text(tr!(fr: format!("Journaux ({} derniers jours) : {}", boothsoft::log::KEEP_DAYS, logs.display()), en: format!("Logs (last {} days): {}", boothsoft::log::KEEP_DAYS, logs.display())), 13.5, pal.muted));
+            if let Some(logs) = crate::log::directory() {
+                ui.label(text(tr!(fr: format!("Journaux ({} derniers jours) : {}", crate::log::KEEP_DAYS, logs.display()), en: format!("Logs (last {} days): {}", crate::log::KEEP_DAYS, logs.display())), 13.5, pal.muted));
             }
         });
         card(ui, pal, tr!(fr: "Exporter", en: "Export"), tr!(fr: "Dernière séance contenant une photo.", en: "Last session with a photo."), |ui| {
@@ -1510,7 +1541,7 @@ impl Kiosk {
         card(ui, pal, tr!(fr: "Diagnostic caméra", en: "Camera check"), &camera_status, |ui| {
             ui.horizontal(|ui| {
                 if btn_enabled(ui, pal, !self.storage.settings.demo_mode, tr!(fr: "Tester la caméra", en: "Test the camera"), Btn::Secondary) {
-                    self.camera.send(CameraCommand::Start { index: self.storage.settings.camera_index });
+                    self.camera.send(CameraCommand::Start { provider: self.storage.settings.camera_provider.clone(), index: self.storage.settings.camera_index });
                 }
                 if btn(ui, pal, tr!(fr: "Arrêter", en: "Stop"), Btn::Secondary).clicked() { self.camera.send(CameraCommand::Stop); }
             });
@@ -1560,14 +1591,14 @@ type ExportJob = (Arc<std::sync::atomic::AtomicUsize>, usize, std::sync::mpsc::R
 pub(super) struct GuestBookAdmin {
     mics: Option<Vec<String>>,
     mic_scan: Option<std::sync::mpsc::Receiver<Vec<String>>>,
-    test_mic: Option<boothsoft::audio::MicStream>,
+    test_mic: Option<crate::audio::MicStream>,
     test_meter: f32,
     test_error: String,
     event: Option<String>,
-    messages: Vec<boothsoft::guestbook::Message>,
+    messages: Vec<crate::guestbook::Message>,
     loaded: Option<String>,
     thumbs: std::collections::HashMap<PathBuf, Option<TextureHandle>>,
-    playing: Option<(usize, boothsoft::guestbook::Player, Option<TextureHandle>)>,
+    playing: Option<(usize, crate::guestbook::Player, Option<TextureHandle>)>,
     delete: Option<usize>,
     export: Option<ExportJob>,
     export_status: String,
@@ -1596,7 +1627,7 @@ impl Kiosk {
                 let (tx, rx) = std::sync::mpsc::sync_channel(1);
                 let wake = ui.ctx().clone();
                 let _ = std::thread::Builder::new().name("bs-mic-scan".into()).spawn(move || {
-                    let _ = tx.send(boothsoft::audio::list_inputs());
+                    let _ = tx.send(crate::audio::list_inputs());
                     wake.request_repaint();
                 });
                 self.gb_admin.mic_scan = Some(rx);
@@ -1632,8 +1663,8 @@ impl Kiosk {
             divider(ui, pal);
             // Microphone test with a level meter (15 redraws per second while open).
             let testing = self.gb_admin.test_mic.is_some();
-            let peak = self.gb_admin.test_mic.as_ref().map_or(0.0, boothsoft::audio::MicStream::take_peak);
-            self.gb_admin.test_meter = boothsoft::audio::meter(peak).max(self.gb_admin.test_meter - 0.03);
+            let peak = self.gb_admin.test_mic.as_ref().map_or(0.0, crate::audio::MicStream::take_peak);
+            self.gb_admin.test_meter = crate::audio::meter(peak).max(self.gb_admin.test_meter - 0.03);
             let meter = self.gb_admin.test_meter;
             let error = self.gb_admin.test_error.clone();
             let mut toggle_test = false;
@@ -1650,7 +1681,7 @@ impl Kiosk {
             });
             if toggle_test {
                 if testing { self.gb_admin.test_mic = None; } else {
-                    match boothsoft::audio::MicStream::open(&self.storage.settings.guestbook_mic, self.storage.settings.guestbook_gain) {
+                    match crate::audio::MicStream::open(&self.storage.settings.guestbook_mic, self.storage.settings.guestbook_gain) {
                         Ok(mic) => { self.gb_admin.test_mic = Some(mic); self.gb_admin.test_error.clear(); }
                         Err(error) => self.gb_admin.test_error = tr!(fr: format!("Micro indisponible : {error}"), en: format!("Microphone unavailable: {error}")),
                     }
@@ -1661,12 +1692,12 @@ impl Kiosk {
 
     fn page_guestbook(&mut self, ui: &mut egui::Ui, pal: &Pal) {
         let sessions = self.storage.root.join("sessions");
-        let mut folders = boothsoft::guestbook::event_folders(&sessions);
+        let mut folders = crate::guestbook::event_folders(&sessions);
         let current = self.current_event().folder;
         if !folders.contains(&current) { folders.insert(0, current.clone()); }
         let selected = self.gb_admin.event.clone().filter(|e| folders.contains(e)).unwrap_or(current);
         if self.gb_admin.loaded.as_ref() != Some(&selected) {
-            self.gb_admin.messages = boothsoft::guestbook::list(&sessions.join(&selected));
+            self.gb_admin.messages = crate::guestbook::list(&sessions.join(&selected));
             self.gb_admin.loaded = Some(selected.clone());
             self.gb_admin.playing = None;
         }
@@ -1738,9 +1769,9 @@ impl Kiosk {
         });
         if let Some(index) = play {
             let volume = self.storage.settings.guestbook_playback_volume;
-            let wake: boothsoft::camera::WakeUi = { let c = ctx.clone(); Arc::new(move || c.request_repaint_after(WAKE)) };
+            let wake: crate::camera::WakeUi = { let c = ctx.clone(); Arc::new(move || c.request_repaint_after(WAKE)) };
             self.gb_admin.playing = None;
-            match self.gb_admin.messages.get(index).map(|m| boothsoft::guestbook::Player::start(&m.video, volume, wake)) {
+            match self.gb_admin.messages.get(index).map(|m| crate::guestbook::Player::start(&m.video, volume, wake)) {
                 Some(Ok(player)) => self.gb_admin.playing = Some((index, player, None)),
                 Some(Err(error)) => self.status = tr!(fr: format!("Lecture impossible : {error}"), en: format!("Cannot play: {error}")),
                 None => {}
@@ -1776,7 +1807,7 @@ impl Kiosk {
                 let total = self.gb_admin.messages.len();
                 let wake = ctx.clone();
                 let spawned = std::thread::Builder::new().name("bs-gb-export".into()).spawn(move || {
-                    let result = boothsoft::guestbook::export(&event, &target, &|i, _| counter.store(i, std::sync::atomic::Ordering::Relaxed))
+                    let result = crate::guestbook::export(&event, &target, &|i, _| counter.store(i, std::sync::atomic::Ordering::Relaxed))
                         .map_err(|e| e.to_string());
                     let _ = tx.send(result);
                     wake.request_repaint();
@@ -1807,7 +1838,7 @@ impl Kiosk {
             Some(true) => {
                 if self.gb_admin.playing.as_ref().is_some_and(|p| p.0 == index) { self.gb_admin.playing = None; }
                 match message.delete() {
-                    Ok(()) => boothsoft::log::info(format!("Guest book: {} deleted in maintenance", message.stem())),
+                    Ok(()) => crate::log::info(format!("Guest book: {} deleted in maintenance", message.stem())),
                     Err(error) => self.status = tr!(fr: format!("Suppression impossible : {error}"), en: format!("Cannot delete: {error}")),
                 }
                 self.gb_admin.delete = None;
@@ -1841,7 +1872,7 @@ fn segmented_wide(ui: &mut egui::Ui, pal: &Pal, value: &mut u8, options: &[(u8, 
 impl Kiosk {
     /// Orientation of the 10×15 print and its frames (`docs/specs/EVENT_FRAMES.md` § 7 bis).
     fn card_print_format(&mut self, ui: &mut egui::Ui, pal: &Pal) {
-        use boothsoft::model::PrintOrientation as O;
+        use crate::model::PrintOrientation as O;
         let mut choice = match self.storage.settings.print_orientation { O::Landscape => 0u8, O::Portrait => 1, O::Guest => 2 };
         let mut import = None;
         let mut reset = None;
@@ -1909,7 +1940,7 @@ impl Kiosk {
                 self.frame_path_loaded.clear();
                 let w = frame.window;
                 self.status = tr!(fr: format!("Cadre importé : photo {}×{} à ({}, {})", w.width, w.height, w.x, w.y), en: format!("Frame imported: photo {}×{} at ({}, {})", w.width, w.height, w.x, w.y));
-                boothsoft::log::info(format!("Frame imported ({name}): window {}x{} at ({}, {})", w.width, w.height, w.x, w.y));
+                crate::log::info(format!("Frame imported ({name}): window {}x{} at ({}, {})", w.width, w.height, w.x, w.y));
             }
             Err(error) => self.status = tr!(fr: format!("Import du cadre impossible : {error}"), en: format!("Cannot import the frame: {error}")),
         }
@@ -1919,7 +1950,7 @@ impl Kiosk {
 impl Kiosk {
     /// Free-space warning (ROADMAP B4): orange under 5 GB, red under 500 MB.
     fn disk_warning(&mut self, ui: &mut egui::Ui, pal: &Pal) {
-        use boothsoft::disk::{human, Space};
+        use crate::disk::{human, Space};
         let space = self.check_disk();
         let Some(free) = self.disk_free else { return };
         if space == Space::Ok { return; }
@@ -1942,12 +1973,12 @@ impl Kiosk {
 
     /// Events stored on the disk, with their size; old ones can be deleted.
     fn card_events_on_disk(&mut self, ui: &mut egui::Ui, pal: &Pal) {
-        use boothsoft::disk::human;
+        use crate::disk::human;
         if self.event_sizes.is_none() {
             // A few thousand file sizes at most: fast enough on page open.
             let root = self.storage.root.join("sessions");
             self.event_sizes = Some(self.storage.event_folders().into_iter()
-                .map(|folder| { let size = boothsoft::disk::dir_size(&root.join(&folder)); (folder, size) }).collect());
+                .map(|folder| { let size = crate::disk::dir_size(&root.join(&folder)); (folder, size) }).collect());
         }
         let current = self.current_event().folder;
         let free = self.disk_free.map(human).unwrap_or_else(|| "?".into());
@@ -2005,11 +2036,11 @@ impl Kiosk {
         let wake = ctx.clone();
         let name = folder.clone();
         let spawned = std::thread::Builder::new().name("bs-event-zip".into()).spawn(move || {
-            let result = boothsoft::storage::export_event_zip(&sessions, &name, &target, &|i, _| {
+            let result = crate::storage::export_event_zip(&sessions, &name, &target, &|i, _| {
                 counter.store(i, std::sync::atomic::Ordering::Relaxed);
                 wake.request_repaint_after(Duration::from_millis(100));
             }).map(|count| (count, target.clone())).map_err(|e| e.to_string());
-            if result.is_ok() { boothsoft::log::info(format!("Event {name} exported to {}", target.display())); }
+            if result.is_ok() { crate::log::info(format!("Event {name} exported to {}", target.display())); }
             let _ = tx.send(result);
             wake.request_repaint();
         });
@@ -2037,7 +2068,7 @@ impl Kiosk {
             Some(true) => {
                 match self.storage.delete_event(&folder) {
                     Ok(()) => {
-                        boothsoft::log::info(format!("Event folder {folder} deleted in maintenance"));
+                        crate::log::info(format!("Event folder {folder} deleted in maintenance"));
                         self.status = tr!(fr: format!("« {folder} » supprimé"), en: format!("“{folder}” deleted"));
                     }
                     Err(error) => self.status = tr!(fr: format!("Suppression impossible : {error}"), en: format!("Cannot delete: {error}")),

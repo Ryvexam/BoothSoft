@@ -44,6 +44,29 @@ pub fn decode(jpeg: &[u8], out: &mut Vec<u8>, rgba: bool, quality: Quality) -> R
     }
 }
 
+/// Grey image at 1/8 of the size, for presence detection while the booth sleeps:
+/// libjpeg-turbo then only reads the average of each 8x8 block of the luma plane —
+/// no inverse DCT, no chroma, no colour conversion (about a tenth of a full decode).
+pub fn decode_luma_eighth(jpeg: &[u8], out: &mut Vec<u8>) -> Result<(u32, u32), String> {
+    let result = catch_unwind(AssertUnwindSafe(|| -> std::io::Result<(u32, u32)> {
+        let mut decompress = mozjpeg::Decompress::new_mem(jpeg)?;
+        decompress.scale(1);
+        decompress.do_fancy_upsampling(false);
+        decompress.do_block_smoothing(false);
+        let mut started = decompress.grayscale()?;
+        let (width, height) = (started.width(), started.height());
+        out.resize(width * height, 0);
+        started.read_scanlines_into(&mut out[..])?;
+        started.finish()?;
+        Ok((width as u32, height as u32))
+    }));
+    match result {
+        Ok(Ok(size)) => Ok(size),
+        Ok(Err(error)) => Err(error.to_string()),
+        Err(_) => Err("Corrupt MJPEG frame dropped".to_owned()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -65,6 +88,27 @@ mod tests {
         assert_eq!(buffer[3], 255, "opaque alpha");
         assert_eq!(decode(&jpeg, &mut buffer, false, Quality::Photo).unwrap(), (64, 48));
         assert_eq!(buffer.len(), 64 * 48 * 3);
+    }
+
+    #[test]
+    fn luma_eighth_is_the_block_average() {
+        let jpeg = sample();
+        let mut small = Vec::new();
+        assert_eq!(decode_luma_eighth(&jpeg, &mut small).unwrap(), (8, 6));
+        assert_eq!(small.len(), 48);
+        // Same brightness as the full decode, averaged over the matching 8x8 block.
+        let mut full = Vec::new();
+        decode(&jpeg, &mut full, false, Quality::Photo).unwrap();
+        for (bx, by) in [(0usize, 0usize), (3, 2), (7, 5)] {
+            let mut sum = 0u32;
+            for y in 0..8 { for x in 0..8 {
+                let i = ((by * 8 + y) * 64 + bx * 8 + x) * 3;
+                sum += (77 * u32::from(full[i]) + 150 * u32::from(full[i + 1]) + 29 * u32::from(full[i + 2])) >> 8;
+            } }
+            let expected = (sum / 64) as i32;
+            assert!((i32::from(small[by * 8 + bx]) - expected).abs() <= 3, "block {bx},{by}: {} vs {expected}", small[by * 8 + bx]);
+        }
+        assert!(decode_luma_eighth(b"not a jpeg", &mut small).is_err());
     }
 
     #[test]

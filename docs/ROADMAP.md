@@ -469,7 +469,7 @@ Aujourd'hui `camera.rs` ne connaît que les webcams (`nokhwa`) : le 2000D n'est 
 - Kit secteur ACK-E10, câble USB de l'appareil de bonne qualité (1,5 m max, fixé).
 
 **À faire dans le code.**
-0. **Lot A1.0 (dépôt public)** : point d'extension décrit dans `docs/EXTENSIONS.md` § 3 —
+0. ✅ **Lot A1.0 (dépôt public, fait le 01/12/2026)** : point d'extension décrit dans `docs/EXTENSIONS.md` § 3 —
    application déplacée dans la bibliothèque (`boothsoft::app::run(Extensions)`),
    contrat `CameraProvider`, `FrameSource` enrichi (`capture`, `set_idle`, `keep_alive`,
    `status`). Aucune mention de Canon dans le dépôt public.

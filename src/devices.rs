@@ -14,10 +14,10 @@ pub struct DeviceInventory {
     pub printer_error: Option<String>,
 }
 
-pub fn scan(ctx: egui::Context) -> Receiver<DeviceInventory> {
+pub fn scan(ctx: egui::Context, providers: camera::Providers) -> Receiver<DeviceInventory> {
     let (tx, rx) = mpsc::sync_channel(1);
     thread::spawn(move || {
-        let camera_result = camera::list_cameras();
+        let camera_result = camera::list_cameras(&providers);
         let printer_result = printer::list_printers();
         let inventory = DeviceInventory {
             cameras: camera_result.as_ref().map_or_else(|_| Vec::new(), Clone::clone),

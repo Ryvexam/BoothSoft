@@ -63,7 +63,7 @@ impl Kiosk {
         let Some(shot) = burst.shots.get(burst.selected) else { return; };
         // Drop the previous one first: never two full-size textures at once.
         burst.big = None;
-        if let Ok(image) = boothsoft::image_io::read_print_jpeg(&shot.framed) {
+        if let Ok(image) = crate::image_io::read_print_jpeg(&shot.framed) {
             burst.big = Some((burst.selected, texture(ctx, "burst-big", &image)));
         }
     }

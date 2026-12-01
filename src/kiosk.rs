@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: CPAL-1.0
 // Copyright (c) 2026 Dôm'Booth and the BoothSoft contributors. See LICENSE (Exhibits A and B) and NOTICE.
 //! Native kiosk UI and its state machine. The CLI entrypoint lives in `main.rs`.
-use boothsoft::{
+use crate::{
     camera::{self, CameraCommand, CameraEvent, CameraWorker},
     compositor, devices, effects::{self, PhotoFilter}, model::{CurrentEvent, Screen, Session},
     photo_worker::{PhotoCommand, PhotoEvent, PhotoWorker},
@@ -19,7 +19,7 @@ mod live_gl;
 mod ui;
 
 use ui::{Icon, Kind, Palette};
-use boothsoft::tr;
+use crate::tr;
 
 const COUNTDOWN_SECONDS: u64 = 7;
 /// Worker wake-up: one repaint (see `Kiosk::new`).
@@ -88,7 +88,7 @@ fn paint_attribution(ctx: &egui::Context, splash: bool) {
     let rect = ctx.screen_rect();
     let scale = (rect.height() / 800.0).clamp(0.8, 1.6);
     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("attribution")));
-    let galley = painter.layout_no_wrap(boothsoft::ATTRIBUTION.to_owned(), ui::bold(15.0 * scale), Color32::WHITE);
+    let galley = painter.layout_no_wrap(crate::ATTRIBUTION.to_owned(), ui::bold(15.0 * scale), Color32::WHITE);
     let center = Pos2::new(rect.center().x, rect.bottom() - 22.0 * scale);
     if splash {
         // Under the mode switch, clear of the shutter and its label.
@@ -96,7 +96,7 @@ fn paint_attribution(ctx: &egui::Context, splash: bool) {
         painter.rect_filled(pill, CornerRadius::same(255), Color32::from_black_alpha(160));
         painter.galley(pill.center() - galley.size() / 2.0, galley, Color32::WHITE);
     } else {
-        ui::shadowed_text(&painter, center, Align2::CENTER_CENTER, boothsoft::ATTRIBUTION, ui::bold(13.0 * scale), Color32::from_white_alpha(170));
+        ui::shadowed_text(&painter, center, Align2::CENTER_CENTER, crate::ATTRIBUTION, ui::bold(13.0 * scale), Color32::from_white_alpha(170));
     }
 }
 
@@ -126,7 +126,7 @@ pub struct Kiosk {
     /// Event of the schedule waiting for a delete confirmation.
     pending_event_delete: Option<usize>,
     /// Settings as last saved, to detect unsaved maintenance edits.
-    admin_saved: Option<boothsoft::model::Settings>,
+    admin_saved: Option<crate::model::Settings>,
     themes_loaded: bool,
     theme_status: String,
     theme_import_rx: Option<std::sync::mpsc::Receiver<std::io::Result<String>>>,
@@ -181,7 +181,7 @@ pub struct Kiosk {
     pub(crate) system_printer: Option<String>,
     burst: Option<Burst>,
     /// Heartbeat for boothsoft-guard (None when not guarded).
-    pulse: Option<boothsoft::watchdog::UiPulse>,
+    pulse: Option<crate::watchdog::UiPulse>,
     started_at: Instant,
     /// Last status and screen written to the log (changes are logged once).
     logged_status: String,
@@ -206,6 +206,10 @@ pub struct Kiosk {
     thanks_message: Option<String>,
     /// Guest book in maintenance: microphone test, messages, export.
     gb_admin: admin::GuestBookAdmin,
+    /// Camera providers of this build (`docs/EXTENSIONS.md`), for the device search.
+    providers: camera::Providers,
+    /// Model, power and photo size reported by the connected camera.
+    camera_info: camera::SourceStatus,
     upload: admin::UploadAdmin,
     /// Start-with-the-computer state, read when the maintenance page opens.
     autostart: Option<bool>,
@@ -226,12 +230,13 @@ impl Kiosk {
         mut storage: Storage,
         themes_root: PathBuf,
         startup_warning: Option<String>,
+        providers: camera::Providers,
     ) -> Self {
         let wake = cc.egui_ctx.clone();
-        let pulse = boothsoft::watchdog::start(move || wake.request_repaint());
+        let pulse = crate::watchdog::start(move || wake.request_repaint());
         theme::install(&cc.egui_ctx);
         // Messages cut by a crash or a power cut become playable files again.
-        boothsoft::guestbook::repair_all(&storage.root.join("sessions"));
+        crate::guestbook::repair_all(&storage.root.join("sessions"));
         if storage.settings.migrate() {
             let _ = storage.save_settings();
         }
@@ -250,7 +255,7 @@ impl Kiosk {
         // egui turns a zero-delay `request_repaint()` into *two* frames (a settling
         // pass). For a 30 FPS feed that doubles the rendering cost, which without a
         // GPU is the dominant cost. A non-zero delay schedules exactly one frame.
-        let camera = CameraWorker::new(Arc::new(move || wake_context.request_repaint_after(WAKE)));
+        let camera = CameraWorker::new(Arc::new(move || wake_context.request_repaint_after(WAKE)), Arc::clone(&providers));
         let wake_processor = cc.egui_ctx.clone();
         let processor = PhotoWorker::start(Arc::new(move || wake_processor.request_repaint_after(WAKE)));
         let wake_printer = cc.egui_ctx.clone();
@@ -259,7 +264,7 @@ impl Kiosk {
         let theme_choice = theme::active().map_or_else(|| "default".to_owned(), |theme| theme.id.clone());
         ui::install_fonts(&cc.egui_ctx);
         if !storage.settings.demo_mode {
-            camera.send(CameraCommand::Start { index: storage.settings.camera_index });
+            camera.send(CameraCommand::Start { provider: storage.settings.camera_provider.clone(), index: storage.settings.camera_index });
             camera.send(CameraCommand::SetFrameRate(storage.settings.live_fps));
         }
         Self {
@@ -278,7 +283,7 @@ impl Kiosk {
             failed_pin_attempts: 0, pin_blocked_until: None,
             active_filter: PhotoFilter::Original, preview_filtered: None,
             frames: [None, None], frame_path_loaded: String::new(), guest_portrait: false,
-            art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, event_export: None, guest_mode: GuestMode::Photo, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), upload: admin::UploadAdmin::default(), autostart: None,
+            art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, event_export: None, guest_mode: GuestMode::Photo, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), upload: admin::UploadAdmin::default(), autostart: None,
             admin_taps: (0, Instant::now()), notice: None, review_title: 0,
             live: None, live_checked: false, numeral: ui::BigNumeral::default(), renderer: String::new(),
         }
@@ -296,6 +301,7 @@ impl Kiosk {
                     _ => {}
                 },
                 CameraEvent::Status(status) => self.status = status,
+                CameraEvent::Info(info) => self.camera_info = info,
                 CameraEvent::Error(error) => {
                     self.status = format!("Camera error: {error}");
                     if self.capture_pending.is_some() { self.capture_pending = None; self.screen = Screen::Error; }
@@ -339,21 +345,21 @@ impl Kiosk {
     }
 
     /// Free space check (one system call). Logged when the level changes.
-    fn check_disk(&mut self) -> boothsoft::disk::Space {
-        use boothsoft::disk::{free_bytes, human, Space};
+    fn check_disk(&mut self) -> crate::disk::Space {
+        use crate::disk::{free_bytes, human, Space};
         let before = self.disk_free.map(Space::of);
         self.disk_free = free_bytes(&self.storage.root);
         let Some(free) = self.disk_free else { return Space::Ok };
         let space = Space::of(free);
         if before != Some(space) && space != Space::Ok {
-            boothsoft::log::info(format!("Disk space {space:?}: {} free", human(free)));
+            crate::log::info(format!("Disk space {space:?}: {} free", human(free)));
         }
         space
     }
 
     fn start_session(&mut self) {
         // Never start writing photos on a nearly full disk (ROADMAP B4).
-        if self.check_disk() == boothsoft::disk::Space::Full {
+        if self.check_disk() == crate::disk::Space::Full {
             self.status = "Disk full".into();
             self.notice = Some((tr!(fr: "La borne fait une pause : sa mémoire est pleine.", en: "The booth is taking a break: its storage is full.").into(), Instant::now()));
             return;
@@ -370,7 +376,7 @@ impl Kiosk {
         }
         match self.storage.new_session() {
             Ok(session) => {
-                boothsoft::log::info(format!("Session {} started (event: {}, mode: {})", session.id, session.event_name,
+                crate::log::info(format!("Session {} started (event: {}, mode: {})", session.id, session.event_name,
                     if self.burst_choice() > 1 { "burst" } else { "single" }));
                 self.session = Some(session);
                 self.review_title = (self.review_title + 1) % REVIEW_TITLES.len();
@@ -396,7 +402,7 @@ impl Kiosk {
         self.screen = Screen::Countdown;
     }
 
-    fn accept_capture(&mut self, _ctx: &egui::Context, image: RgbImage) {
+    fn accept_capture(&mut self, _ctx: &egui::Context, image: camera::Captured) {
         if self.screen != Screen::Countdown || self.capture_pending.is_none() { return; }
         self.capture_pending = None;
         self.flash_at = Some(Instant::now());
@@ -574,7 +580,7 @@ impl Kiosk {
     }
 
     fn take_demo_photo(&mut self, ctx: &egui::Context) {
-        self.accept_capture(ctx, camera::demo_frame());
+        self.accept_capture(ctx, camera::Captured::Rgb(camera::demo_frame()));
     }
 
     /// Forget the current guest session and every per-session texture.
@@ -671,7 +677,7 @@ impl Kiosk {
 
     /// Frame files in use: [landscape, portrait]; empty when that orientation is not used.
     fn frame_sources(&self) -> [String; 2] {
-        use boothsoft::model::PrintOrientation as O;
+        use crate::model::PrintOrientation as O;
         let settings = &self.storage.settings;
         let frames_dir = self.storage.root.join("frames");
         let landscape = if settings.frame_landscape_custom && frames_dir.join("landscape.png").is_file() {
@@ -704,7 +710,7 @@ impl Kiosk {
                     match compositor::FrameRef::open(std::path::Path::new(path)) {
                         Ok(frame) => {
                             let w = frame.window;
-                            boothsoft::log::info(format!("Frame {path}: {}x{}, photo window {}x{} at ({}, {})",
+                            crate::log::info(format!("Frame {path}: {}x{}, photo window {}x{} at ({}, {})",
                                 frame.width, frame.height, w.width, w.height, w.x, w.y));
                             Some(frame)
                         }
@@ -716,7 +722,7 @@ impl Kiosk {
 
     /// Orientation of the next photo.
     fn print_portrait(&self) -> bool {
-        use boothsoft::model::PrintOrientation as O;
+        use crate::model::PrintOrientation as O;
         match self.storage.settings.print_orientation { O::Landscape => false, O::Portrait => true, O::Guest => self.guest_portrait }
     }
 
@@ -974,7 +980,7 @@ impl Kiosk {
         }
         let fresh = self.session.as_ref().is_none_or(|s| s.shots.is_empty());
         if fresh && self.guest_mode != GuestMode::GuestBook
-            && self.storage.settings.print_orientation == boothsoft::model::PrintOrientation::Guest {
+            && self.storage.settings.print_orientation == crate::model::PrintOrientation::Guest {
             self.paint_orientation_switch(ui, &painter, rect.translate(Vec2::new(0.0, -slide)), scale, &pal);
         }
         // Cancel only makes sense mid-session (multi-shot): start over from scratch.
@@ -1587,7 +1593,7 @@ impl Kiosk {
         if self.camera_lost && kicked.elapsed() >= Duration::from_secs(60) && !self.storage.settings.demo_mode {
             // Belt and braces: ask the camera thread to start over once a minute.
             *kicked = Instant::now();
-            self.camera.send(CameraCommand::Start { index: self.storage.settings.camera_index });
+            self.camera.send(CameraCommand::Start { provider: self.storage.settings.camera_provider.clone(), index: self.storage.settings.camera_index });
         }
         ui.ctx().request_repaint_after(Duration::from_secs(1));
     }
@@ -1661,7 +1667,7 @@ impl eframe::App for Kiosk {
         }
         if let Some(pulse) = &self.pulse { pulse.stamp(); }
         // A language change in maintenance applies at once (cached system language).
-        boothsoft::i18n::set(self.storage.settings.language.resolve());
+        crate::i18n::set(self.storage.settings.language.resolve());
         self.scheduled_restart();
         self.process_camera(ctx);
         self.process_photo_results(ctx);
@@ -1760,8 +1766,8 @@ impl Kiosk {
         }
         let now = chrono::Local::now();
         if now.hour() == 5 && now.minute() < 15 && !self.event_running() {
-            boothsoft::log::info("Scheduled nightly restart");
-            std::process::exit(boothsoft::watchdog::EXIT_RESTART);
+            crate::log::info("Scheduled nightly restart");
+            std::process::exit(crate::watchdog::EXIT_RESTART);
         }
     }
 
@@ -1772,17 +1778,17 @@ impl Kiosk {
     fn log_changes(&mut self) {
         if self.status != self.logged_status {
             self.logged_status.clone_from(&self.status);
-            if !self.status.is_empty() { boothsoft::log::info(format!("Status: {}", self.status)); }
+            if !self.status.is_empty() { crate::log::info(format!("Status: {}", self.status)); }
         }
         if self.logged_screen != Some(self.screen) {
             self.logged_screen = Some(self.screen);
-            boothsoft::log::info(format!("Screen: {:?}", self.screen));
+            crate::log::info(format!("Screen: {:?}", self.screen));
         }
     }
 }
 
 fn texture(ctx: &egui::Context, name: &str, image: &RgbImage) -> TextureHandle {
-    let reduced = compositor::fit_within(image, boothsoft::photo_worker::PREVIEW_EDGE);
+    let reduced = compositor::fit_within(image, crate::photo_worker::PREVIEW_EDGE);
     let display = reduced.as_ref().unwrap_or(image);
     let size = [display.width() as usize, display.height() as usize];
     let color = ColorImage::from_rgb(size, display.as_raw());

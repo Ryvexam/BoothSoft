@@ -20,16 +20,75 @@ pub const PREVIEW_INTERVAL: Duration = Duration::from_millis(33);
 /// Longest edge of the preview when it is drawn through egui textures (CPU fallback).
 pub const PREVIEW_WIDTH: u32 = 854;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CameraDevice {
     pub index: u32,
     pub name: String,
+    /// [`CameraProvider::id`] of the provider that reported it; empty for a webcam.
+    pub provider: String,
 }
 
-/// Enumerates OS webcam inputs. DSLR devices without webcam/UVC mode require
-/// a separate tethering backend and are intentionally not reported as working.
+/// A still photo as its source delivers it.
+pub enum Captured {
+    /// Decoded pixels (a webcam frame).
+    Rgb(RgbImage),
+    /// The camera's own JPEG file: kept untouched as the original, decoded only
+    /// at the size the print needs.
+    Jpeg(Vec<u8>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Power {
+    #[default]
+    Unknown,
+    Mains,
+    /// Battery level, 0..=100.
+    Battery(u8),
+}
+
+/// What a source knows about its device (shown in maintenance).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SourceStatus {
+    pub model: String,
+    pub power: Power,
+    /// Size of the photos [`FrameSource::capture`] returns, when it differs from the live view.
+    pub photo_size: Option<(u32, u32)>,
+}
+
+/// An extra kind of camera, added by an operator's own build (`docs/EXTENSIONS.md`):
+/// the public application only knows this contract.
+pub trait CameraProvider: Send + Sync {
+    /// Stable identifier saved in the settings (lowercase ASCII, for example "tethered").
+    fn id(&self) -> &'static str;
+    /// Devices plugged in right now; `index` is the provider's own numbering.
+    /// Called from the device-search thread.
+    fn detect(&self) -> Vec<CameraDevice>;
+    /// Opens a device. Called from the camera thread, which then makes every call
+    /// on the returned source.
+    fn open(&self, device: &CameraDevice) -> Result<Box<dyn FrameSource>, String>;
+}
+
+/// Providers of the running application (empty in the public executable).
+pub type Providers = Arc<Vec<Box<dyn CameraProvider>>>;
+
+/// Every camera: the providers' devices first, then the OS webcams.
+pub fn list_cameras(providers: &[Box<dyn CameraProvider>]) -> Result<Vec<CameraDevice>, String> {
+    let mut devices: Vec<CameraDevice> = providers.iter().flat_map(|provider| {
+        let id = provider.id();
+        provider.detect().into_iter().take(8).map(move |mut device| { device.provider = id.to_owned(); device })
+    }).collect();
+    match list_webcams() {
+        Ok(webcams) => devices.extend(webcams),
+        // A provider's camera is enough to run the booth: the webcam error is then moot.
+        Err(error) if devices.is_empty() => return Err(error),
+        Err(_) => {}
+    }
+    Ok(devices)
+}
+
+/// Enumerates OS webcam inputs.
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-pub fn list_cameras() -> Result<Vec<CameraDevice>, String> {
+fn list_webcams() -> Result<Vec<CameraDevice>, String> {
     use nokhwa::{query, utils::ApiBackend};
     #[cfg(target_os = "macos")]
     nokhwa::nokhwa_initialize(|_| {});
@@ -40,6 +99,7 @@ pub fn list_cameras() -> Result<Vec<CameraDevice>, String> {
                 devices.push(CameraDevice {
                     index,
                     name: info.human_name().chars().take(100).collect(),
+                    provider: String::new(),
                 });
             }
         }
@@ -49,7 +109,7 @@ pub fn list_cameras() -> Result<Vec<CameraDevice>, String> {
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-pub fn list_cameras() -> Result<Vec<CameraDevice>, String> {
+fn list_webcams() -> Result<Vec<CameraDevice>, String> {
     Ok(Vec::new())
 }
 
@@ -59,7 +119,8 @@ pub type WakeUi = Arc<dyn Fn() + Send + Sync>;
 type PreviewSlot = Arc<Mutex<Option<RgbaImage>>>;
 
 pub enum CameraCommand {
-    Start { index: u32 },
+    /// `provider` is empty for a webcam (see [`CameraDevice::provider`]).
+    Start { provider: String, index: u32 },
     Capture,
     /// Stop decoding/uploading preview frames while keeping the camera open.
     SetPreviewEnabled(bool),
@@ -84,7 +145,9 @@ pub struct RecordFrame {
 }
 
 pub enum CameraEvent {
-    Captured(RgbImage),
+    Captured(Captured),
+    /// Model, power and photo size of the connected device (after a connection, and when they change).
+    Info(SourceStatus),
     /// Someone is in front of the camera: wakes the booth from sleep, and keeps
     /// it awake while guests move around without touching the screen.
     Motion,
@@ -126,7 +189,7 @@ pub struct CameraWorker {
 
 impl CameraWorker {
     /// `wake_ui` may be called from the camera thread; it must be thread-safe.
-    pub fn new(wake_ui: WakeUi) -> Self {
+    pub fn new(wake_ui: WakeUi, providers: Providers) -> Self {
         let (tx, commands) = mpsc::channel();
         let (events, rx) = mpsc::sync_channel(4);
         let latest = Arc::new(Mutex::new(None));
@@ -134,7 +197,7 @@ impl CameraWorker {
         // Bounded: at most a few spare buffers wait; extra ones are simply freed.
         let (recycle, recycled) = mpsc::sync_channel(3);
         thread::Builder::new().name("bs-camera".into())
-            .spawn(move || camera_loop(commands, events, preview, recycled, wake_ui))
+            .spawn(move || camera_loop(commands, events, preview, recycled, wake_ui, providers))
             .expect("spawn camera thread");
         Self { tx, rx, latest, recycle }
     }
@@ -177,16 +240,36 @@ fn publish_status(events: &SyncSender<CameraEvent>, event: CameraEvent, wake: &W
     }
 }
 
-/// Where RGB frames come from: a real device, or a synthetic MJPEG stream used to
-/// benchmark the preview pipeline without hardware.
-trait FrameSource {
-    /// Decode the next frame into `buffer` (RGB, or RGBA when `rgba`), reusing its allocation.
+/// Where frames come from: a webcam, a provider's device ([`CameraProvider`]), or the
+/// synthetic MJPEG stream used to measure the pipeline without hardware. Every
+/// method is called from the camera thread.
+pub trait FrameSource {
+    /// Decode the next live-view frame into `buffer` (RGB, or RGBA when `rgba`), reusing its allocation.
     fn read(&mut self, buffer: &mut Vec<u8>, rgba: bool) -> Result<(u32, u32), String>;
+    /// A small grey image (one byte per pixel, any size from 16x9 up) for presence
+    /// detection while the booth sleeps; `None` when the source has no cheaper way
+    /// than a full [`read`](Self::read).
+    fn read_luma(&mut self, _buffer: &mut Vec<u8>) -> Option<Result<(u32, u32), String>> { None }
     /// Keep a copy of the compressed bytes of each frame read (guest-book recording).
     fn keep_jpeg(&mut self, _keep: bool) {}
     /// JPEG bytes of the last frame read, when the source delivers JPEG and
     /// [`keep_jpeg`](Self::keep_jpeg) is on.
     fn last_jpeg(&self) -> Option<&[u8]> { None }
+    /// Takes the photo. Default: one accurately decoded frame of the live stream.
+    fn capture(&mut self) -> Result<Captured, String> {
+        let mut buffer = Vec::new();
+        let (width, height) = self.read(&mut buffer, false)?;
+        RgbImage::from_raw(width, height, buffer).map(Captured::Rgb).ok_or_else(|| "Frame buffer size mismatch".to_owned())
+    }
+    /// Nobody needs images for a while (sleep, maintenance): a device that wears or
+    /// heats while viewing may stop its live view. Returns true when it did: no
+    /// frame is then read until `set_idle(false)`, so the booth wakes by touch only.
+    fn set_idle(&mut self, _idle: bool) -> bool { false }
+    /// How often [`keep_alive`](Self::keep_alive) must be called; `None`: never.
+    fn keep_alive_interval(&self) -> Option<Duration> { None }
+    /// Postpone the device's own power saving, refresh [`status`](Self::status).
+    fn keep_alive(&mut self) {}
+    fn status(&self) -> SourceStatus { SourceStatus::default() }
 }
 
 /// JPEG for the recorder: the source's own bytes, or the decoded RGBA frame
@@ -203,13 +286,6 @@ fn record_jpeg(source: &dyn FrameSource, frame: &RgbaImage) -> Option<Vec<u8>> {
         started.finish()
     });
     result.ok().and_then(Result::ok)
-}
-
-/// Full-resolution capture for the photo pipeline (RGB, fresh buffer).
-fn read_capture(source: &mut dyn FrameSource) -> Result<RgbImage, String> {
-    let mut buffer = Vec::new();
-    let (width, height) = source.read(&mut buffer, false)?;
-    RgbImage::from_raw(width, height, buffer).ok_or_else(|| "Frame buffer size mismatch".to_owned())
 }
 
 /// Live-view frame decoded straight to RGBA into a recycled buffer.
@@ -241,6 +317,12 @@ impl FrameSource for DeviceSource {
             frame.decode_image_to_buffer::<nokhwa::pixel_format::RgbFormat>(buffer)
         }.map_err(|error| error.to_string())?;
         Ok((width, height))
+    }
+
+    fn read_luma(&mut self, buffer: &mut Vec<u8>) -> Option<Result<(u32, u32), String>> {
+        // Only MJPEG streams have a cheap small decode; other formats use `read`.
+        if self.0.camera_format().format() != nokhwa::utils::FrameFormat::MJPEG { return None; }
+        Some(self.0.frame().map_err(|error| error.to_string()).and_then(|frame| crate::mjpeg::decode_luma_eighth(frame.buffer(), buffer)))
     }
 
     fn keep_jpeg(&mut self, keep: bool) { self.1 = keep.then(Vec::new); }
@@ -296,6 +378,21 @@ impl MotionGate {
         std::array::from_fn(|i| (sums[i] / counts[i].max(1)) as u16)
     }
 
+    /// Same grid from a small grey image ([`FrameSource::read_luma`]): every pixel counts.
+    fn signature_luma(width: usize, height: usize, luma: &[u8]) -> [u16; Self::CELLS] {
+        let mut sums = [0u32; Self::CELLS];
+        let mut counts = [0u32; Self::CELLS];
+        for (y, line) in luma.chunks_exact(width.max(1)).take(height).enumerate() {
+            let row = y * Self::ROWS / height.max(1);
+            for (x, value) in line.iter().enumerate() {
+                let cell = row * Self::COLUMNS + x * Self::COLUMNS / width.max(1);
+                sums[cell] += u32::from(*value);
+                counts[cell] += 1;
+            }
+        }
+        std::array::from_fn(|i| (sums[i] / counts[i].max(1)) as u16)
+    }
+
     /// Decide whether `frame` must be displayed now.
     pub fn should_show(&mut self, frame: &RgbaImage, now: Instant) -> bool {
         let signature = Self::signature(frame);
@@ -337,7 +434,16 @@ impl PresenceDetector {
 
     /// Returns true once when presence is confirmed.
     pub fn observe(&mut self, frame: &RgbaImage, now: Instant) -> bool {
-        let signature = MotionGate::signature(frame);
+        self.observe_signature(MotionGate::signature(frame), now)
+    }
+
+    /// Same as [`observe`](Self::observe), from a small grey image.
+    pub fn observe_luma(&mut self, width: u32, height: u32, luma: &[u8], now: Instant) -> bool {
+        if luma.len() < width as usize * height as usize || width < 16 || height < 9 { return false; }
+        self.observe_signature(MotionGate::signature_luma(width as usize, height as usize, luma), now)
+    }
+
+    fn observe_signature(&mut self, signature: [u16; MotionGate::CELLS], now: Instant) -> bool {
         let Some(reference) = self.reference else {
             self.reference = Some(signature);
             self.reference_at = now;
@@ -465,18 +571,71 @@ impl FrameSource for SyntheticSource {
         crate::mjpeg::decode(jpeg, buffer, rgba, quality)
     }
 
+    fn read_luma(&mut self, buffer: &mut Vec<u8>) -> Option<Result<(u32, u32), String>> {
+        if synthetic_unplugged() { return Some(Err("Synthetic camera unplugged".into())); }
+        let jpeg = &self.frames[self.next];
+        self.last = self.next;
+        self.next = (self.next + 1) % self.frames.len();
+        Some(crate::mjpeg::decode_luma_eighth(jpeg, buffer))
+    }
+
     fn last_jpeg(&self) -> Option<&[u8]> { Some(&self.frames[self.last]) }
 }
 
+/// With the preview stopped for this long (maintenance, a sleep screen without
+/// presence detection), the source may rest. A review screen is shorter than this.
+const IDLE_AFTER: Duration = Duration::from_secs(60);
+
+/// Prefer a native 720p/30 FPS MJPEG stream: smooth live view, cheap to decode.
+/// Fall back when the camera driver does not expose MJPEG.
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent>, preview: PreviewSlot,
-               recycled: Receiver<RgbaImage>, wake: WakeUi) {
+fn open_webcam(index: u32) -> Result<Box<dyn FrameSource>, String> {
     use nokhwa::{
         pixel_format::RgbFormat,
         utils::{CameraFormat, CameraIndex, FrameFormat, RequestedFormat, RequestedFormatType},
         Camera,
     };
+    let make_camera = |fourcc| Camera::new(
+        CameraIndex::Index(index),
+        RequestedFormat::new::<RgbFormat>(RequestedFormatType::Closest(
+            CameraFormat::new_from(1280, 720, fourcc, 30),
+        )),
+    );
+    make_camera(FrameFormat::MJPEG)
+        .or_else(|_| make_camera(FrameFormat::YUYV))
+        .or_else(|_| Camera::new(CameraIndex::Index(index),
+            RequestedFormat::new::<RgbFormat>(RequestedFormatType::AbsoluteHighestResolution)))
+        .map_err(|error| format!("Camera {index}: {error}"))
+        .and_then(|mut opened| match opened.open_stream() {
+            Ok(()) => Ok(Box::new(DeviceSource(opened, None)) as Box<dyn FrameSource>),
+            Err(error) => Err(format!("Camera stream: {error}")),
+        })
+}
 
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+fn open_webcam(_index: u32) -> Result<Box<dyn FrameSource>, String> {
+    Err("No native camera backend on this platform".into())
+}
+
+/// Opens the camera asked for: a provider's device, the synthetic stream, or a webcam.
+fn open_source(providers: &[Box<dyn CameraProvider>], provider: &str, index: u32) -> Result<(Box<dyn FrameSource>, String), String> {
+    if !provider.is_empty() {
+        let found = providers.iter().find(|candidate| candidate.id() == provider)
+            .ok_or_else(|| format!("Camera provider '{provider}' is not part of this build"))?;
+        let source = found.open(&CameraDevice { index, name: String::new(), provider: provider.to_owned() })?;
+        let model = source.status().model;
+        let status = if model.is_empty() { format!("Camera {provider} {index} connected") } else { format!("{model} connected") };
+        return Ok((source, status));
+    }
+    if SyntheticSource::enabled() {
+        if synthetic_unplugged() { return Err("Synthetic camera unplugged".into()); }
+        return Ok((Box::new(SyntheticSource::new()), "Synthetic camera connected".into()));
+    }
+    open_webcam(index).map(|source| (source, format!("Camera {index} connected")))
+}
+
+fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent>, preview: PreviewSlot,
+               recycled: Receiver<RgbaImage>, wake: WakeUi, providers: Providers) {
     #[cfg(target_os = "macos")]
     nokhwa::nokhwa_initialize(|_| {});
 
@@ -494,64 +653,55 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
     let mut recorder: Option<SyncSender<RecordFrame>> = None;
     let mut record_dropped = 0u32;
     // Self-repair (ROADMAP Z2/B1): the camera asked for, when it was lost, next attempt.
-    let mut wanted: Option<u32> = None;
+    let mut wanted: Option<(String, u32)> = None;
     let mut lost_since: Option<Instant> = None;
     let mut next_retry = Instant::now();
     let mut read_failures = 0u32;
     let mut last_read_error = String::new();
+    // Rest of the source (`FrameSource::set_idle`) and its keep-alive.
+    let mut resting = false;
+    let mut idle_at: Option<Instant> = None;
+    let mut keep_alive_at: Option<Instant> = None;
+    let mut info = SourceStatus::default();
+    // Small grey image for presence detection while asleep (reused).
+    let mut luma = Vec::new();
     loop {
-        // Block when stopped/paused. When previewing, sleep until the next
+        // Block when stopped/paused/resting. When previewing, sleep until the next
         // frame is due instead of periodically polling the application state.
         // Camera lost: wake only for the next reconnection attempt.
-        let command = if camera.is_some() && (preview_enabled || sleeping) {
-            commands.recv_timeout(next_preview.saturating_duration_since(Instant::now()))
-        } else if camera.is_none() && wanted.is_some() && lost_since.is_some() {
-            commands.recv_timeout(next_retry.saturating_duration_since(Instant::now()))
-        } else {
-            commands.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected)
+        let mut deadline = if camera.is_some() && !resting && (preview_enabled || sleeping) { Some(next_preview) }
+            else if camera.is_none() && wanted.is_some() && lost_since.is_some() { Some(next_retry) }
+            else { None };
+        if camera.is_some() {
+            for at in [idle_at, keep_alive_at].into_iter().flatten() { deadline = Some(deadline.map_or(at, |d| d.min(at))); }
+        }
+        let command = match deadline {
+            Some(at) => commands.recv_timeout(at.saturating_duration_since(Instant::now())),
+            None => commands.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected),
         };
         let mut reopen = None;
-        match command {
-            Ok(CameraCommand::Start { index }) => {
-                wanted = Some(index);
+        match &command {
+            Ok(CameraCommand::Start { provider, index }) => {
+                wanted = Some((provider.clone(), *index));
                 lost_since = None;
-                reopen = Some(index);
+                reopen = wanted.clone();
             }
             Err(mpsc::RecvTimeoutError::Timeout) if camera.is_none() && lost_since.is_some() && Instant::now() >= next_retry => {
-                reopen = wanted;
+                reopen = wanted.clone();
             }
             _ => {}
         }
-        if let Some(index) = reopen {
+        if let Some((provider, index)) = reopen {
             camera = None;
             read_failures = 0;
+            (resting, idle_at, keep_alive_at) = (false, None, None);
             if let Ok(mut slot) = preview.lock() { *slot = None; }
             let first_try = lost_since.is_none();
-            let opened: Result<(Box<dyn FrameSource>, String), String> = if SyntheticSource::enabled() {
-                if synthetic_unplugged() { Err("Synthetic camera unplugged".into()) }
-                else { Ok((Box::new(SyntheticSource::new()), "Synthetic camera connected".into())) }
-            } else {
-                // Prefer a native 720p/30 FPS MJPEG stream: smooth live view, cheap to decode.
-                // Fall back when the camera driver does not expose MJPEG.
-                let make_camera = |fourcc| Camera::new(
-                    CameraIndex::Index(index),
-                    RequestedFormat::new::<RgbFormat>(RequestedFormatType::Closest(
-                        CameraFormat::new_from(1280, 720, fourcc, 30),
-                    )),
-                );
-                make_camera(FrameFormat::MJPEG)
-                    .or_else(|_| make_camera(FrameFormat::YUYV))
-                    .or_else(|_| Camera::new(CameraIndex::Index(index),
-                        RequestedFormat::new::<RgbFormat>(RequestedFormatType::AbsoluteHighestResolution)))
-                    .map_err(|error| format!("Camera {index}: {error}"))
-                    .and_then(|mut opened| match opened.open_stream() {
-                        Ok(()) => Ok((Box::new(DeviceSource(opened, None)) as Box<dyn FrameSource>, format!("Camera {index} connected"))),
-                        Err(error) => Err(format!("Camera stream: {error}")),
-                    })
-            };
-            match opened {
+            match open_source(&providers, &provider, index) {
                 Ok((mut device, status)) => {
                     if recorder.is_some() { device.keep_jpeg(true); }
+                    keep_alive_at = device.keep_alive_interval().map(|every| Instant::now() + every);
+                    info = device.status();
                     camera = Some(device);
                     preview_enabled = true;
                     next_preview = Instant::now();
@@ -560,6 +710,7 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
                     }
                     publish_status(&events, CameraEvent::Status(status), &wake);
                     publish_status(&events, CameraEvent::Connected, &wake);
+                    publish_status(&events, CameraEvent::Info(info.clone()), &wake);
                 }
                 Err(error) => {
                     // Only the first failure is reported; later attempts stay silent (no UI wake-up).
@@ -577,8 +728,9 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
             Ok(CameraCommand::Start { .. }) => {}
             Ok(CameraCommand::Capture) => {
                 if let Some(device) = camera.as_mut() {
+                    if resting { device.set_idle(false); resting = false; }
                     // Captures get a fresh buffer: they leave for the photo worker.
-                    match read_capture(device.as_mut()) {
+                    match device.capture() {
                         Ok(image) => {
                             // Do not decode a second frame in the same iteration.
                             next_preview = Instant::now() + interval;
@@ -596,6 +748,11 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
                 sleeping = enabled;
                 presence.reset();
                 next_preview = Instant::now();
+                if let Some(device) = camera.as_mut().filter(|_| !preview_enabled) {
+                    // Asleep: a source that can rest does it now (the booth then wakes by touch).
+                    if enabled { if !resting { resting = device.set_idle(true); } idle_at = None; }
+                    else if !resting { idle_at = Some(Instant::now() + IDLE_AFTER); }
+                }
             }
             Ok(CameraCommand::SetFrameRate(fps)) => {
                 interval = Duration::from_millis(1_000 / u64::from(fps.clamp(10, 30)));
@@ -603,8 +760,17 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
             Ok(CameraCommand::SetPreviewEnabled(enabled)) => {
                 preview_enabled = enabled;
                 gate.reset();
-                if enabled { next_preview = Instant::now(); }
-                else if let Ok(mut slot) = preview.lock() { *slot = None; }
+                if enabled {
+                    next_preview = Instant::now();
+                    idle_at = None;
+                    if resting {
+                        if let Some(device) = camera.as_mut() { device.set_idle(false); }
+                        resting = false;
+                    }
+                } else {
+                    if let Ok(mut slot) = preview.lock() { *slot = None; }
+                    if camera.is_some() && !resting && !sleeping { idle_at = Some(Instant::now() + IDLE_AFTER); }
+                }
             }
             Ok(CameraCommand::Record(sink)) => {
                 if recorder.is_some() && sink.is_none() && record_dropped > 0 {
@@ -619,26 +785,53 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
                 recorder = None;
                 wanted = None;
                 lost_since = None;
+                (resting, idle_at, keep_alive_at) = (false, None, None);
                 if let Ok(mut slot) = preview.lock() { *slot = None; }
                 publish_status(&events, CameraEvent::Status("Camera stopped".into()), &wake);
             }
             Ok(CameraCommand::Shutdown) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
-        if let Some(device) = camera.as_mut().filter(|_| sleeping && !preview_enabled && Instant::now() >= next_preview) {
-            // Asleep: 4 decodes per second, nothing displayed, buffer reused.
-            let buffer = spare.take().map(RgbaImage::into_raw).unwrap_or_default();
-            let result = read_preview(device.as_mut(), buffer);
-            match &result { Ok(_) => read_failures = 0, Err(error) => { read_failures += 1; last_read_error.clone_from(error); } }
-            if let Ok(frame) = result {
-                if presence.observe(&frame, Instant::now()) {
-                    publish_status(&events, CameraEvent::Motion, &wake);
+        if let Some(device) = camera.as_mut() {
+            let now = Instant::now();
+            if idle_at.is_some_and(|at| now >= at) {
+                idle_at = None;
+                resting = device.set_idle(true);
+            }
+            if keep_alive_at.is_some_and(|at| now >= at) {
+                device.keep_alive();
+                keep_alive_at = device.keep_alive_interval().map(|every| now + every);
+                let status = device.status();
+                if status != info {
+                    info = status;
+                    publish_status(&events, CameraEvent::Info(info.clone()), &wake);
                 }
-                spare = Some(frame);
+            }
+        }
+        if let Some(device) = camera.as_mut().filter(|_| sleeping && !preview_enabled && !resting && Instant::now() >= next_preview) {
+            // Asleep: 4 looks per second, nothing displayed. A JPEG source is read as a
+            // tiny grey image (a tenth of a decode); others decode into a reused buffer.
+            let result = match device.read_luma(&mut luma) {
+                Some(result) => result.map(|(width, height)| presence.observe_luma(width, height, &luma, Instant::now())),
+                None => {
+                    let buffer = spare.take().map(RgbaImage::into_raw).unwrap_or_default();
+                    read_preview(device.as_mut(), buffer).map(|frame| {
+                        let seen = presence.observe(&frame, Instant::now());
+                        spare = Some(frame);
+                        seen
+                    })
+                }
+            };
+            match result {
+                Ok(seen) => {
+                    read_failures = 0;
+                    if seen { publish_status(&events, CameraEvent::Motion, &wake); }
+                }
+                Err(error) => { read_failures += 1; last_read_error = error; }
             }
             next_preview = (next_preview + SLEEP_INTERVAL).max(Instant::now());
         }
-        if let Some(device) = camera.as_mut().filter(|_| preview_enabled && Instant::now() >= next_preview) {
+        if let Some(device) = camera.as_mut().filter(|_| preview_enabled && !resting && Instant::now() >= next_preview) {
             // Reuse a buffer the UI has finished displaying, if one came back.
             let buffer = spare.take().or_else(|| recycled.try_iter().last())
                 .map(RgbaImage::into_raw).unwrap_or_default();
@@ -678,25 +871,12 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
             crate::log::info(format!("Camera lost ({last_read_error}); reconnecting"));
             camera = None;
             read_failures = 0;
+            (resting, idle_at, keep_alive_at) = (false, None, None);
             if let Ok(mut slot) = preview.lock() { *slot = None; }
             let now = Instant::now();
             lost_since = Some(now);
             next_retry = now + reconnect_delay(Duration::ZERO);
             publish_status(&events, CameraEvent::Lost(last_read_error.clone()), &wake);
-        }
-    }
-}
-
-#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent>, _preview: PreviewSlot,
-               _recycled: Receiver<RgbaImage>, wake: WakeUi) {
-    while let Ok(command) = commands.recv() {
-        match command {
-            CameraCommand::Start { .. } | CameraCommand::Capture => publish_status(
-                &events, CameraEvent::Error("No native camera backend on this platform".into()), &wake,
-            ),
-            CameraCommand::Stop | CameraCommand::SetPreviewEnabled(_) | CameraCommand::SetFrameRate(_) | CameraCommand::SetSleep(_) | CameraCommand::Record(_) => {}
-            CameraCommand::Shutdown => break,
         }
     }
 }
@@ -770,6 +950,98 @@ mod tests {
         for y in 40..180 { for x in 100..200 { person.put_pixel(x, y, image::Rgba([200, 160, 140, 255])); } }
         assert!(!detector.observe(&person, t0 + Duration::from_millis(750)));
         assert!(detector.observe(&person, t0 + Duration::from_millis(1000)));
+    }
+
+    /// The contract an operator's private camera relies on (`docs/EXTENSIONS.md`):
+    /// a provider is listed first, opened by its identifier, and its source drives
+    /// live view, photo (the device's own JPEG), rest and keep-alive.
+    #[test]
+    fn a_provider_camera_goes_through_the_whole_camera_thread() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static IDLE_CALLS: AtomicU32 = AtomicU32::new(0);
+        static KEPT_ALIVE: AtomicU32 = AtomicU32::new(0);
+        struct Tethered(SyntheticSource);
+        impl FrameSource for Tethered {
+            fn read(&mut self, buffer: &mut Vec<u8>, rgba: bool) -> Result<(u32, u32), String> { self.0.read(buffer, rgba) }
+            fn capture(&mut self) -> Result<Captured, String> { Ok(Captured::Jpeg(self.0.frames[0].clone())) }
+            fn set_idle(&mut self, idle: bool) -> bool { IDLE_CALLS.fetch_add(1, Ordering::Relaxed); idle }
+            fn keep_alive_interval(&self) -> Option<Duration> { Some(Duration::from_millis(150)) }
+            fn keep_alive(&mut self) { KEPT_ALIVE.fetch_add(1, Ordering::Relaxed); }
+            fn status(&self) -> SourceStatus {
+                SourceStatus { model: "Test reflex".into(), power: if KEPT_ALIVE.load(Ordering::Relaxed) == 0 { Power::Mains } else { Power::Battery(40) }, photo_size: Some((1280, 720)) }
+            }
+        }
+        struct Provider;
+        impl CameraProvider for Provider {
+            fn id(&self) -> &'static str { "test-tethered" }
+            fn detect(&self) -> Vec<CameraDevice> { vec![CameraDevice { index: 0, name: "Test reflex".into(), provider: String::new() }] }
+            fn open(&self, device: &CameraDevice) -> Result<Box<dyn FrameSource>, String> {
+                if device.index == 0 { Ok(Box::new(Tethered(SyntheticSource::new()))) } else { Err("not plugged".into()) }
+            }
+        }
+        let providers: Providers = Arc::new(vec![Box::new(Provider)]);
+        // Listed first, tagged with its provider, whatever the webcams (or their error).
+        let listed = list_cameras(&providers).expect("a provider camera is enough");
+        assert_eq!(listed[0], CameraDevice { index: 0, name: "Test reflex".into(), provider: "test-tethered".into() });
+
+        let worker = CameraWorker::new(Arc::new(|| {}), Arc::clone(&providers));
+        let wait = |want: &dyn Fn(&CameraEvent) -> bool| -> CameraEvent {
+            let until = Instant::now() + Duration::from_secs(20);
+            loop {
+                let event = worker.rx.recv_timeout(until.saturating_duration_since(Instant::now())).expect("camera event in time");
+                if want(&event) { return event; }
+            }
+        };
+        worker.send(CameraCommand::Start { provider: "test-tethered".into(), index: 0 });
+        let CameraEvent::Info(info) = wait(&|e| matches!(e, CameraEvent::Info(_))) else { unreachable!() };
+        assert_eq!((info.model.as_str(), info.power, info.photo_size), ("Test reflex", Power::Mains, Some((1280, 720))));
+        // Live view frames arrive.
+        let until = Instant::now() + Duration::from_secs(5);
+        while worker.take_preview().is_none() { assert!(Instant::now() < until, "no live frame"); thread::sleep(Duration::from_millis(10)); }
+        // The photo is the device's own file.
+        worker.send(CameraCommand::Capture);
+        let CameraEvent::Captured(Captured::Jpeg(file)) = wait(&|e| matches!(e, CameraEvent::Captured(_))) else { panic!("expected the device's JPEG") };
+        assert!(file.starts_with(&[0xFF, 0xD8]));
+        // Keep-alive runs and a changed status is reported.
+        let CameraEvent::Info(info) = wait(&|e| matches!(e, CameraEvent::Info(_))) else { unreachable!() };
+        assert_eq!(info.power, Power::Battery(40));
+        // Asleep with presence detection: the source is asked to rest at once, and
+        // since it does, no frame is read; waking it ends the rest.
+        worker.send(CameraCommand::SetPreviewEnabled(false));
+        worker.send(CameraCommand::SetSleep(true));
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(IDLE_CALLS.load(Ordering::Relaxed), 1, "asked to rest once");
+        assert!(worker.take_preview().is_none());
+        worker.send(CameraCommand::SetSleep(false));
+        worker.send(CameraCommand::SetPreviewEnabled(true));
+        let until = Instant::now() + Duration::from_secs(5);
+        while worker.take_preview().is_none() { assert!(Instant::now() < until, "no live frame after waking"); thread::sleep(Duration::from_millis(10)); }
+        assert_eq!(IDLE_CALLS.load(Ordering::Relaxed), 2, "woken once");
+        // An unknown provider is a clear, retried error (never a crash).
+        worker.send(CameraCommand::Start { provider: "absent".into(), index: 0 });
+        let CameraEvent::Lost(error) = wait(&|e| matches!(e, CameraEvent::Lost(_))) else { unreachable!() };
+        assert!(error.contains("absent"), "{error}");
+    }
+
+    #[test]
+    fn asleep_presence_works_on_the_small_grey_image() {
+        let mut detector = PresenceDetector::new();
+        let t0 = Instant::now();
+        let (w, h) = (160u32, 90u32);
+        let empty = vec![90u8; (w * h) as usize];
+        assert!(!detector.observe_luma(w, h, &empty, t0));
+        let mut person = empty.clone();
+        for y in 20..90 { for x in 50..100 { person[(y * w + x) as usize] = 190; } }
+        assert!(!detector.observe_luma(w, h, &person, t0 + Duration::from_millis(250)));
+        assert!(detector.observe_luma(w, h, &person, t0 + Duration::from_millis(500)));
+        // Too small or truncated images are ignored.
+        assert!(!detector.observe_luma(8, 4, &[0; 32], t0));
+        assert!(!detector.observe_luma(w, h, &empty[..100], t0));
+        // The synthetic stream offers the cheap path.
+        let mut source = SyntheticSource::new();
+        let mut luma = Vec::new();
+        assert_eq!(source.read_luma(&mut luma).unwrap().unwrap(), (160, 90));
+        assert_eq!(luma.len(), 160 * 90);
     }
 
     #[test]

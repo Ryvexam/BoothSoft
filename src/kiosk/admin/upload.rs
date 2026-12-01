@@ -5,7 +5,7 @@
 //! thread; the page only reads progress counters and a channel.
 
 use super::*;
-use boothsoft::gallery_upload::{self as upload, Failure, Phase, Prepared, Published, Server, Started};
+use crate::gallery_upload::{self as upload, Failure, Phase, Prepared, Published, Server, Started};
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering},
     mpsc::{sync_channel, Receiver},
@@ -117,7 +117,7 @@ impl Kiosk {
                     row(ui, pal, tr!(fr: "Clé de la borne", en: "Booth key"), &masked, |ui| {
                         if btn(ui, pal, tr!(fr: "Oublier la clé", en: "Forget the key"), Btn::Danger).clicked() {
                             self.status = match upload::forget_key(&self.storage.root) {
-                                Ok(()) => { boothsoft::log::info("Upload key forgotten in maintenance"); tr!(fr: "Clé oubliée", en: "Key forgotten").into() }
+                                Ok(()) => { crate::log::info("Upload key forgotten in maintenance"); tr!(fr: "Clé oubliée", en: "Key forgotten").into() }
                                 Err(error) => tr!(fr: format!("Impossible d'oublier la clé : {error}"), en: format!("Cannot forget the key: {error}")),
                             };
                             self.upload.key = None;
@@ -129,7 +129,7 @@ impl Kiosk {
                         let valid = upload::valid_key(&self.upload.key_entry).is_ok();
                         if btn_enabled(ui, pal, valid, tr!(fr: "Enregistrer", en: "Save"), Btn::Primary) {
                             self.status = match upload::save_key(&self.storage.root, &self.upload.key_entry) {
-                                Ok(()) => { boothsoft::log::info("Upload key saved in maintenance"); tr!(fr: "Clé enregistrée", en: "Key saved").into() }
+                                Ok(()) => { crate::log::info("Upload key saved in maintenance"); tr!(fr: "Clé enregistrée", en: "Key saved").into() }
                                 Err(error) => tr!(fr: format!("Clé non enregistrée : {error}"), en: format!("Key not saved: {error}")),
                             };
                             self.upload.key_entry.clear();
@@ -176,7 +176,7 @@ impl Kiosk {
         let sessions = self.storage.root.join("sessions");
         let work = self.storage.root.join("uploads");
         job.spawn(ctx, move |report, _| Msg::Prepared(upload::prepare(&sessions, &folder, &work, report).map_err(|e| e.to_string())));
-        boothsoft::log::info(format!("Upload of event {} started in maintenance", job.folder));
+        crate::log::info(format!("Upload of event {} started in maintenance", job.folder));
         self.upload.job = Some(job);
     }
 
@@ -193,13 +193,13 @@ impl Kiosk {
                 Msg::Started(Err(failure)) => { job.error = failure.message; job.stage = Stage::Failed; }
                 Msg::Started(Ok(started)) => { job.started = Some(started); job.error.clear(); job.stage = Stage::Confirm; }
                 Msg::Sent(Ok(published)) => {
-                    boothsoft::log::info(format!("Event {} published online ({} photos, {} videos)", job.folder, published.photos, published.videos));
+                    crate::log::info(format!("Event {} published online ({} photos, {} videos)", job.folder, published.photos, published.videos));
                     let qr = upload::qr_modules(&published.url);
                     job.clean();
                     job.stage = Stage::Done(published, qr);
                 }
                 Msg::Sent(Err(failure)) => {
-                    boothsoft::log::info(format!("Upload of event {} failed: {}", job.folder, failure.message));
+                    crate::log::info(format!("Upload of event {} failed: {}", job.folder, failure.message));
                     job.error = failure.message;
                     job.stage = Stage::Failed;
                 }
@@ -230,8 +230,8 @@ impl Kiosk {
                 }
                 Stage::Code | Stage::Starting => {
                     let size = job.prepared.as_ref().map_or(0, |p| p.size);
-                    ui.label(text(tr!(fr: format!("ZIP prêt ({}). Saisissez le code à 6 chiffres de l'application d'authentification du site.", boothsoft::disk::human(size)),
-                                      en: format!("ZIP ready ({}). Enter the 6-digit code of the website's authenticator app.", boothsoft::disk::human(size))), 16.0, pal.ink));
+                    ui.label(text(tr!(fr: format!("ZIP prêt ({}). Saisissez le code à 6 chiffres de l'application d'authentification du site.", crate::disk::human(size)),
+                                      en: format!("ZIP ready ({}). Enter the 6-digit code of the website's authenticator app.", crate::disk::human(size))), 16.0, pal.ink));
                     if !job.error.is_empty() { ui.label(text(job.error.clone(), 14.0, pal.warn)); }
                     let starting = matches!(job.stage, Stage::Starting);
                     if code_pad(ui, pal, &mut job.code, !starting) {
@@ -246,7 +246,7 @@ impl Kiosk {
                     let started = job.started.clone().expect("started");
                     let booking = &started.reservation;
                     let day = day_label(&booking.start_date);
-                    let size = boothsoft::disk::human(job.prepared.as_ref().map_or(0, |p| p.size));
+                    let size = crate::disk::human(job.prepared.as_ref().map_or(0, |p| p.size));
                     ui.label(strong(tr!(fr: format!("Envoyer les photos de {} ({day}) ?", booking.client), en: format!("Send the photos of {} ({day})?", booking.client)), 19.0, pal.ink));
                     ui.label(text(tr!(fr: format!("Réservation {} · {size}. Vérifiez que c'est le bon événement.", booking.reference),
                                       en: format!("Booking {} · {size}. Check it is the right event.", booking.reference)), 15.0, pal.muted));

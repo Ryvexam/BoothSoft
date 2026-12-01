@@ -9,8 +9,8 @@ BoothSoft est libre, mais deux choses ne peuvent pas vivre dans un dépôt publi
 Ce document décrit comment un exploitant
 ajoute ces éléments **sans modifier le dépôt public et sans rien y laisser fuiter**.
 
-> **Statut.** Le thème privé fonctionne dès aujourd'hui (§ 2). Le point d'extension pour
-> les caméras (§ 3) est **à développer** : c'est le lot A1.0 de la feuille de route.
+> **Statut.** Le thème privé (§ 2) et le point d'extension pour les caméras (§ 3,
+> lot A1.0 de la feuille de route) fonctionnent tous les deux depuis le 01/12/2026.
 
 ## 1. Principe
 
@@ -48,32 +48,28 @@ privé, sous `themes/<identifiant>/`, et copiez-la sur chaque borne à l'install
 Le fichier `.gitignore` du dépôt public ignore tout dossier de `themes/` autre que
 `default`, pour éviter un envoi par erreur.
 
-## 3. Caméra privée (à développer : lot A1.0)
+## 3. Caméra privée
 
-### 3.1 Ce que le dépôt public doit offrir
+### 3.1 Ce que le dépôt public offre
 
-1. **L'application dans la bibliothèque.** Aujourd'hui l'interface (`src/kiosk.rs` et
-   `src/kiosk/`) est compilée dans l'exécutable. La déplacer dans la bibliothèque sous
-   `boothsoft::app`, avec un seul point d'entrée :
+1. **L'application dans la bibliothèque** (`src/app.rs`), avec un seul point d'entrée :
 
    ```rust
-   // src/app/mod.rs
    #[derive(Default)]
    pub struct Extensions {
-       /// Sources de caméra supplémentaires, interrogées avant les webcams.
+       /// Sources de caméra supplémentaires, listées avant les webcams.
        pub cameras: Vec<Box<dyn camera::CameraProvider>>,
    }
    pub fn run(extensions: Extensions) -> eframe::Result;
    ```
 
-   `src/main.rs` se réduit à `fn main() -> eframe::Result { boothsoft::app::run(Default::default()) }`.
+   `src/main.rs` se réduit à `boothsoft::app::run(Extensions::default())`.
 
-2. **Un contrat de fournisseur de caméra**, à côté du `FrameSource` existant
-   (`src/camera.rs`) :
+2. **Un contrat de fournisseur de caméra** (`src/camera.rs`) :
 
    ```rust
-   pub trait CameraProvider: Send {
-       /// Identifiant stable, enregistré dans les réglages (ex. "canon-eos").
+   pub trait CameraProvider: Send + Sync {
+       /// Identifiant stable, enregistré dans les réglages (`camera_provider`).
        fn id(&self) -> &'static str;
        /// Appareils actuellement branchés. Appelé depuis le fil de recherche d'appareils.
        fn detect(&self) -> Vec<CameraDevice>;
@@ -82,25 +78,31 @@ Le fichier `.gitignore` du dépôt public ignore tout dossier de `themes/` autre
    }
    ```
 
-   Évolutions nécessaires de `FrameSource` pour un reflex (aujourd'hui une seule méthode
-   `read(buffer, rgba)`) :
+   Une source (`FrameSource`) n'a qu'une méthode obligatoire, `read` ; les autres ont
+   un comportement par défaut, celui d'une webcam :
 
-   | Méthode | Rôle | Défaut pour les webcams |
+   | Méthode | Rôle | Défaut (webcam) |
    | --- | --- | --- |
-   | `read_preview(&mut self, buffer, rgba) -> Result<(u32, u32), String>` | Une image de visée | l'actuel `read` |
-   | `capture(&mut self) -> Result<Captured, String>` | Déclenche et renvoie la photo : `Captured::Rgb(RgbImage)` ou `Captured::Jpeg(Vec<u8>)` (fichier de l'appareil, gardé tel quel comme original) | une image du flux |
-   | `set_idle(&mut self, idle: bool)` | Veille : couper la visée, baisser le miroir | rien |
-   | `keep_alive(&mut self)` | Appelé une fois par minute | rien |
-   | `status(&self) -> SourceStatus` | Batterie / secteur, nom du modèle, taille de photo | vide |
+   | `read(buffer, rgba)` | Une image de visée | — |
+   | `read_luma(buffer)` | Petite image grise pour détecter une présence en veille | `None` : une lecture complète |
+   | `keep_jpeg`, `last_jpeg` | Octets JPEG de la dernière image (livre d'or vidéo) | rien |
+   | `capture() -> Captured` | Prend la photo : `Captured::Rgb(image)` ou `Captured::Jpeg(fichier)`, le fichier de l'appareil, gardé tel quel comme original | une image du flux |
+   | `set_idle(idle) -> bool` | Personne n'a besoin d'images (veille, maintenance depuis 60 s) : la source peut couper sa visée. Renvoie `true` si elle l'a fait : plus aucune lecture jusqu'à `set_idle(false)`, la borne se réveille alors au toucher seulement | `false` |
+   | `keep_alive_interval()`, `keep_alive()` | Repousser la mise en veille de l'appareil, rafraîchir l'état | jamais |
+   | `status() -> SourceStatus` | Modèle, alimentation (secteur / batterie %), taille des photos ; affiché dans Maintenance → Caméra | vide |
 
-   `CameraDevice` gagne un champ `provider: String` (vide = webcam) ; `Settings`
-   enregistre le fournisseur avec l'index de la caméra.
+   `CameraDevice` porte `provider` (vide = webcam) ; les réglages enregistrent
+   `camera_provider` avec `camera_index`. La reprise après débranchement (toutes les
+   2 s puis 5 s) vaut pour toutes les sources.
 
-3. **Aucune mention d'un fabricant** dans le dépôt public : ni en-tête, ni nom de
-   fonction, ni option de compilation. Seulement le contrat ci-dessus et un fournisseur
-   d'exemple pour les tests (la caméra simulée existante, transformée en fournisseur).
+3. **Aucune mention d'un fabricant** dans le code public : seulement le contrat
+   ci-dessus et un test de non-régression (`a_provider_camera_goes_through_the_whole_camera_thread`).
 
 ### 3.2 Le dépôt privé
+
+Le dossier `private/` à la racine du dépôt public est ignoré par Git (`.gitignore`) :
+un exploitant peut y garder son dépôt privé (ou un simple dossier), avec la même
+organisation que ci-dessous et `boothsoft = { path = "../.." }`.
 
 ```
 ma-marque-borne/                    dépôt privé

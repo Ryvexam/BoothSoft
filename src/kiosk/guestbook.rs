@@ -5,8 +5,8 @@
 //! [`GuestBook::mic`] exists, i.e. on the test and recording screens.
 use super::{ui, Kiosk, WAKE};
 use super::ui::{Icon, Kind, Palette};
-use boothsoft::tr;
-use boothsoft::{audio::{self, MicStream}, camera::CameraCommand, effects::PhotoFilter,
+use crate::tr;
+use crate::{audio::{self, MicStream}, camera::CameraCommand, effects::PhotoFilter,
     guestbook::{self, Message, Player, RecordResult, Recording}, model::Screen};
 use eframe::egui::{self, Align2, Color32, CornerRadius, Pos2, Rect, Stroke, Vec2};
 use std::{collections::VecDeque, sync::Arc, time::{Duration, Instant}};
@@ -75,7 +75,7 @@ impl Kiosk {
         if name.is_empty() { self.current_event().name } else { name.to_owned() }
     }
 
-    fn wake(ctx: &egui::Context) -> boothsoft::camera::WakeUi {
+    fn wake(ctx: &egui::Context) -> crate::camera::WakeUi {
         let ctx = ctx.clone();
         Arc::new(move || ctx.request_repaint_after(WAKE))
     }
@@ -86,7 +86,7 @@ impl Kiosk {
         match MicStream::open(&settings.guestbook_mic, settings.guestbook_gain) {
             Ok(mic) => { gb.mic = Some(mic); gb.mic_error = None; }
             Err(error) => {
-                if gb.mic_error.is_none() { boothsoft::log::info(format!("Guest book: microphone unavailable: {error}")); }
+                if gb.mic_error.is_none() { crate::log::info(format!("Guest book: microphone unavailable: {error}")); }
                 gb.mic_error = Some(error);
             }
         }
@@ -100,7 +100,7 @@ impl Kiosk {
         self.screen = Screen::MicCheck;
         self.last_touch = Instant::now();
         if !self.storage.settings.demo_mode { self.camera.send(CameraCommand::SetPreviewEnabled(true)); }
-        boothsoft::log::info("Guest book: microphone test");
+        crate::log::info("Guest book: microphone test");
     }
 
     /// Live view without filter (messages are recorded without one).
@@ -218,7 +218,7 @@ impl Kiosk {
             Ok((recording, frames)) => {
                 gb.recording = Some(recording);
                 self.camera.send(CameraCommand::Record(Some(frames)));
-                boothsoft::log::info("Guest book: recording");
+                crate::log::info("Guest book: recording");
             }
             Err(error) => self.message_failed(&error.to_string()),
         }
@@ -234,7 +234,7 @@ impl Kiosk {
     }
 
     fn message_failed(&mut self, error: &str) {
-        boothsoft::log::info(format!("Guest book: message lost: {error}"));
+        crate::log::info(format!("Guest book: message lost: {error}"));
         self.camera.send(CameraCommand::Record(None));
         self.enter_ready();
         self.notice = Some((tr!(fr: "Le message n’a pas pu être enregistré.", en: "The message could not be recorded.").into(), Instant::now()));
@@ -343,7 +343,7 @@ impl Kiosk {
         gb.player = None;
         match Player::start(&message.video, volume, wake) {
             Ok(player) => gb.player = Some(player),
-            Err(error) => boothsoft::log::info(format!("Guest book: playback failed: {error}")),
+            Err(error) => crate::log::info(format!("Guest book: playback failed: {error}")),
         }
     }
 
@@ -354,7 +354,7 @@ impl Kiosk {
             Some(live) => live.submit(frame),
             None => {
                 let rgb = image::DynamicImage::ImageRgba8(frame).into_rgb8();
-                let mut small = boothsoft::compositor::fit_within(&rgb, boothsoft::camera::PREVIEW_WIDTH);
+                let mut small = crate::compositor::fit_within(&rgb, crate::camera::PREVIEW_WIDTH);
                 let image = small.get_or_insert(rgb);
                 if let Some(gb) = self.guestbook.as_mut() { super::update_texture(ctx, &mut gb.message_texture, "message-frame", image); }
             }
@@ -417,7 +417,7 @@ impl Kiosk {
             Some("gb-redo") => {
                 if let Some(message) = self.guestbook.as_mut().and_then(|g| { g.player = None; g.message.take() }) {
                     let _ = message.delete();
-                    boothsoft::log::info(format!("Guest book: {} discarded by the guest", message.stem()));
+                    crate::log::info(format!("Guest book: {} discarded by the guest", message.stem()));
                 }
                 if let Some(live) = self.live.as_mut() { live.clear(); }
                 self.open_mic_check();
@@ -433,7 +433,7 @@ impl Kiosk {
     fn keep_message(&mut self, ctx: &egui::Context) {
         let thumb = self.guestbook.as_ref().and_then(|g| g.message.as_ref()).map(Message::thumbnail);
         if let Some(message) = self.guestbook.as_ref().and_then(|g| g.message.as_ref()) {
-            boothsoft::log::info(format!("Guest book: {} kept ({:.1} s)", message.stem(), message.info.seconds));
+            crate::log::info(format!("Guest book: {} kept ({:.1} s)", message.stem(), message.info.seconds));
         }
         self.show_thanks(0);
         self.thanks_message = Some(self.recipient());

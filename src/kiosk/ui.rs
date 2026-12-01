@@ -10,7 +10,7 @@ use eframe::egui::{
     FontFamily, FontId, Mesh, Painter, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle,
     Vec2,
 };
-use boothsoft::theme;
+use crate::theme;
 use std::sync::Arc;
 
 // ------------------------------------------------------------------ motion

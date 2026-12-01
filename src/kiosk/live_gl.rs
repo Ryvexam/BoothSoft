@@ -12,7 +12,7 @@
 //!
 //! The uploaded buffer is handed back to the camera thread, so the steady
 //! state decodes into the same few buffers forever, with no allocation.
-use boothsoft::effects::PhotoFilter;
+use crate::effects::PhotoFilter;
 use eframe::{
     egui::{self, Rect},
     egui_glow,
@@ -330,7 +330,7 @@ void main() {{
 
 /// Column-major 3x3 colour matrix + offset, from the shared definition in `effects`.
 pub fn filter_matrix(filter: PhotoFilter) -> ([f32; 9], [f32; 3]) {
-    let (rows, offset) = boothsoft::effects::color_matrix(filter);
+    let (rows, offset) = crate::effects::color_matrix(filter);
     let mut columns = [0.0; 9];
     for (row, values) in rows.iter().enumerate() {
         for (column, value) in values.iter().enumerate() {
@@ -343,7 +343,7 @@ pub fn filter_matrix(filter: PhotoFilter) -> ([f32; 9], [f32; 3]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use boothsoft::effects;
+    use crate::effects;
 
     fn apply(filter: PhotoFilter, rgb: [u8; 3]) -> [u8; 3] {
         let (m, o) = filter_matrix(filter);

@@ -12,6 +12,8 @@ pub struct Settings {
     pub theme_id: String,
     pub frame_path: String,
     pub camera_index: u32,
+    /// Camera provider of an operator's build (`docs/EXTENSIONS.md`); empty = webcam.
+    pub camera_provider: String,
     pub shots_per_session: u8,
     pub photo_timeout_seconds: u16,
     pub session_limit: u32,
@@ -171,6 +173,7 @@ impl Default for Settings {
             theme_id: "default".into(),
             frame_path: String::new(),
             camera_index: 0,
+            camera_provider: String::new(),
             shots_per_session: 1,
             photo_timeout_seconds: 30,
             session_limit: 0,
@@ -219,6 +222,7 @@ impl Settings {
         self.shots_per_session = self.shots_per_session.clamp(1, 4);
         self.photo_timeout_seconds = self.photo_timeout_seconds.clamp(15, 300);
         self.camera_index = self.camera_index.min(20);
+        self.camera_provider = self.camera_provider.trim().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(40).collect();
         self.session_limit = self.session_limit.min(100_000);
         self.live_fps = self.live_fps.clamp(10, 30);
         self.sleep_minutes = self.sleep_minutes.clamp(1, 60);

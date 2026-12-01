@@ -140,7 +140,8 @@ Accès maintenance dans un scénario : 5 clics rapides en (50, 50) sur le live.
 
 | Fichier | Rôle |
 | --- | --- |
-| `src/main.rs` | Arguments, choix du thème, fenêtre eframe |
+| `src/main.rs` | Une ligne : `boothsoft::app::run(Extensions::default())` |
+| `src/app.rs` | Point d'entrée de l'application (arguments, thème, fenêtre eframe) et `Extensions` (caméras d'un dépôt privé, `docs/EXTENSIONS.md`) |
 | `src/kiosk.rs` | État de la borne, machine à écrans, tous les écrans invités |
 | `src/kiosk/ui.rs` | Boîte à dessin : polices, palette, boutons, icônes, animations |
 | `src/kiosk/live_gl.rs` | Live vidéo en OpenGL direct (texture + shader : filtre, miroir, recadrage) |

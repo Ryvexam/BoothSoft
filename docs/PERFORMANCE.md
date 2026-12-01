@@ -113,3 +113,33 @@ JPEG print imports are rejected before full decode if metadata exceeds 8,192 pix
 On Windows, the GDI adapter uses `RgbImage::into_raw()`, pads rows in reverse order when needed, then swaps RGB/BGR channels in place. Compared with the prior separate RGB + BGR buffers, this removes one retained image-sized buffer. The decoded JPEG, GPU textures, spooler, driver and OS may still hold additional copies. Record `Private Bytes`, working set and GPU committed memory on the target machine with its intended camera, paper size and DNP driver.
 
 Persistent JSON writes now sync the complete temporary file before replacement. This may add disk I/O on quota transitions; those writes are deliberately outside the hot camera/render loop and must not be optimized away at the cost of print accounting safety.
+
+
+## 01/12/2026: photo encoding, sleep, camera files (measured)
+
+Method: `scripts/perf/monitor.py` on Xvfb 1280×800 (software OpenGL, so the "GL raster"
+share is the test machine's, not the booth's), synthetic 720p MJPEG camera, x86-64,
+CPU as a share of **one** core, per thread. Before = commit `3a27e67`.
+
+| Situation | Thread | Before | After | What changed |
+| --- | --- | --- | --- | --- |
+| One photo with frame (720p capture) | `bs-photo` | 248 ms | 68 ms | JPEG encoding by libjpeg-turbo (`image_io::encode_jpeg`), same quality factor, same 4:4:4 chroma |
+| Booth asleep, automatic wake-up on | `bs-camera` | 1.2 % | 0.4 % | Presence detection on a 1/8-scale grey decode (`mjpeg::decode_luma_eighth`): no inverse DCT, no chroma, no colour conversion |
+| Live view, moving scene, 30 img/s | `bs-camera` | 9.4 % | 9.5 % | unchanged (decode) |
+| Live view, moving scene, 30 img/s | interface | 7.7 % | 7.7 % | unchanged (mostly the texture upload) |
+
+Encoder comparison (one image, quality 92): 1280×720: 29 ms → 5 ms; 1800×1200: 71 ms → 15 ms.
+PSNR against the source: 40.82 dB (before) vs 40.85 dB (after).
+
+A camera's own JPEG file (`camera::Captured::Jpeg`) is never encoded again when no filter
+is chosen (the file is the original), and is decoded at 1/2, 1/4 or 1/8 when the print
+needs no more: a 6000×4000 file for an 1800×1200 print is decoded as 3000×2000.
+
+### Measured, not done: planar YUV live view
+
+Decoding the live view to its native YUV planes and converting in the shader would
+skip the colour conversion and halve the upload: measured decode 2.2 → 1.85 ms per
+720p frame for 4:2:2 (−15 %), 2.5 → 1.5 ms for 4:2:0 (−41 %), upload 3.7 MB → 1.8 / 1.4 MB.
+At 30 img/s that is about 2 % of one core. Not done: three textures and a second
+shader path that cannot be tested on the booth's graphics driver from here, for a
+modest gain. To reconsider with the booth at hand.
