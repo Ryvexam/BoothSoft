@@ -237,7 +237,7 @@ pub fn install(staged: &Path, install: &Path, version: &str) -> io::Result<usize
             if let Some(parent) = target.parent() { fs::create_dir_all(parent)?; }
             if target.exists() {
                 let old = old_of(&target);
-                let _ = fs::remove_file(&old);
+                set_aside(&old);
                 fs::rename(&target, &old)?;
             }
             done.push(relative.clone());
@@ -257,6 +257,27 @@ pub fn install(staged: &Path, install: &Path, version: &str) -> io::Result<usize
     let _ = fs::remove_dir_all(staged);
     log::info(format!("Update {version} installed ({} files), restarting", files.len()));
     Ok(files.len())
+}
+
+/// Makes room for a new `*.old`. The previous one may still be running (the guard
+/// keeps running across updates): Windows refuses to delete a running executable but
+/// lets it be renamed, so it becomes `*.stale-N`, removed at a later start.
+fn set_aside(old: &Path) {
+    if !old.exists() || fs::remove_file(old).is_ok() { return; }
+    for n in 1..100 {
+        let mut name = old.as_os_str().to_owned();
+        name.push(format!(".stale-{n}"));
+        let stale = PathBuf::from(name);
+        if !stale.exists() && fs::rename(old, &stale).is_ok() { return; }
+    }
+}
+
+/// Removes the `*.stale-N` files left by earlier updates (those no longer running).
+fn remove_stale(install: &Path) {
+    let Ok(entries) = fs::read_dir(install) else { return };
+    for entry in entries.flatten() {
+        if entry.file_name().to_string_lossy().contains(".stale-") { let _ = fs::remove_file(entry.path()); }
+    }
 }
 
 fn restore(install: &Path, files: &[PathBuf]) {
@@ -297,6 +318,7 @@ pub enum StartCheck {
 
 /// Called first thing at start-up, with the folder of the executable.
 pub fn on_start(install: &Path) -> StartCheck {
+    remove_stale(install);
     let Some(mut state) = read_state(install) else { return StartCheck::Normal };
     state.starts += 1;
     if state.starts > MAX_STARTS {
@@ -313,6 +335,7 @@ pub fn on_start(install: &Path) -> StartCheck {
 /// Called once the new version has run well (a few minutes): keep it, delete the old files.
 pub fn confirm(install: &Path) {
     let Some(state) = read_state(install) else { return };
+    // A running file (the guard) stays as `*.old`: the next update sets it aside.
     for relative in &state.files { let _ = fs::remove_file(old_of(&install.join(relative))); }
     let _ = fs::remove_file(install.join(STATE_FILE));
     log::info(format!("Update {} confirmed", state.version));
@@ -402,6 +425,25 @@ mod tests {
         assert!(verify(&tampered, &hex, &key).is_err());
         assert!(verify(&zip, &hex, &OFFICIAL_KEY).is_err());
         assert!(verify(&zip, "zz", &key).is_err());
+    }
+
+    #[test]
+    fn a_previous_old_file_that_cannot_be_deleted_is_set_aside() {
+        // Windows: the guard of the last update still runs from `boothsoft-guard.exe.old`
+        // (it can be renamed, not deleted). A folder stands for it here: not deletable
+        // with `remove_file`, renamable.
+        let root = std::env::temp_dir().join(format!("boothsoft-update-stale-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (install_dir, staged) = (root.join("app"), root.join("staged"));
+        fs::create_dir_all(install_dir.join("boothsoft-guard.exe.old")).unwrap();
+        fs::write(install_dir.join("boothsoft-guard.exe"), b"guard 2").unwrap();
+        fs::create_dir_all(&staged).unwrap();
+        fs::write(staged.join("boothsoft-guard.exe"), b"guard 3").unwrap();
+        install(&staged, &install_dir, "9.9.9").unwrap();
+        assert_eq!(fs::read(install_dir.join("boothsoft-guard.exe")).unwrap(), b"guard 3");
+        assert_eq!(fs::read(install_dir.join("boothsoft-guard.exe.old")).unwrap(), b"guard 2");
+        assert!(install_dir.join("boothsoft-guard.exe.old.stale-1").is_dir());
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

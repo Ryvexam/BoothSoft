@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## [0.18.3] - 2026-12-05
+
+### Fixed
+- Windows: the second update failed with "Access is denied" because the guard of the first one was still running from `boothsoft-guard.exe.old`, which Windows will not delete. Such a file is now renamed `*.stale-N` (allowed while running) and removed at a later start.
+
 ## [0.18.2] - 2026-12-05
 
 ### Fixed

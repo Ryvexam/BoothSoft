@@ -42,7 +42,9 @@ données. Chemins absolus, `..` et liens refusés ; 200 Mo au plus.
 ## Installation et retour arrière
 
 1. Le ZIP est décompressé dans `BoothSoft/updates/staged-<version>`.
-2. Chaque fichier en place est renommé `*.old` (Windows permet de renommer un
+2. Chaque fichier en place est renommé `*.old` (un `*.old` d'une mise à jour précédente
+   encore en marche, comme le gardien, est d'abord renommé `*.stale-N` et supprimé à un
+   démarrage suivant) (Windows permet de renommer un
    exécutable en cours d'exécution), puis le nouveau prend sa place. Une erreur à
    mi-chemin remet tout comme avant.
 3. `update-state.json` (à côté de l'exécutable) note la version et l'ancienne.
