@@ -9,6 +9,9 @@
 - Event export as one ZIP (Data & export › Stored events): photos, prints, guest book videos and manifests, written in the background with a progress bar; photos and videos stored without recompression, the ZIP only appears once complete.
 - Guest book switch on its own maintenance page; version shown next to "Maintenance".
 
+### Fixed
+- Windows: a booth started in the background (session start, guard, scheduled task) stayed at its default window size with the taskbar visible, because Windows ignores a full-screen request made before the window has the focus. BoothSoft now checks after start-up that its window covers the monitor and asks again if not.
+
 ### Changed
 - Photos are encoded by libjpeg-turbo instead of the pure Rust encoder, same quality factor and full chroma (4:4:4): encoding is about 5 times faster, and a photo with its frame takes 68 ms of processing instead of 248 ms (720p capture; PSNR 40.85 dB vs 40.82 dB before).
 - Asleep with automatic wake-up, the camera is looked at as a tiny grey image (1/8 scale, luma only): 3 times less CPU while the booth sleeps (1.2 % → 0.4 % of one core).

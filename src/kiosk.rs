@@ -219,6 +219,8 @@ pub struct Kiosk {
     /// GPU live view; `None` means the egui-texture fallback is used.
     live: Option<live_gl::LiveView>,
     live_checked: bool,
+    /// Full-screen check after start-up: `(next check, attempts left, step)`.
+    fullscreen_check: (Instant, u8, u8),
     numeral: ui::BigNumeral,
     /// OpenGL renderer string, e.g. "Apple M2" or "llvmpipe (LLVM 17, 256 bits)".
     renderer: String,
@@ -285,7 +287,7 @@ impl Kiosk {
             frames: [None, None], frame_path_loaded: String::new(), guest_portrait: false,
             art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, event_export: None, guest_mode: GuestMode::Photo, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), upload: admin::UploadAdmin::default(), autostart: None,
             admin_taps: (0, Instant::now()), notice: None, review_title: 0,
-            live: None, live_checked: false, numeral: ui::BigNumeral::default(), renderer: String::new(),
+            live: None, live_checked: false, fullscreen_check: (Instant::now() + Duration::from_millis(800), 6, 0), numeral: ui::BigNumeral::default(), renderer: String::new(),
         }
     }
 
@@ -342,6 +344,37 @@ impl Kiosk {
                 _ => { let _ = self.camera.recycler().try_send(preview); }
             }
         }
+    }
+
+    /// Windows ignores a full-screen request made before the window has the focus
+    /// (a booth started by the session, a guard or a scheduled task): the window
+    /// then stays at its default size, with the taskbar visible. Shortly after
+    /// start-up, check that the window covers its monitor and ask again if not:
+    /// leave full screen, then enter it again on the next check.
+    fn enforce_fullscreen(&mut self, ctx: &egui::Context) {
+        let (at, left, step) = self.fullscreen_check;
+        if left == 0 || !self.storage.settings.fullscreen { return; }
+        let now = Instant::now();
+        if now < at { ctx.request_repaint_after(at - now); return; }
+        let (fullscreen, inner, monitor) = ctx.input(|i| {
+            let v = i.viewport();
+            (v.fullscreen, v.inner_rect.map(|r| r.size()), v.monitor_size)
+        });
+        let covers = match (inner, monitor) {
+            (Some(inner), Some(monitor)) => inner.x + 2.0 >= monitor.x && inner.y + 2.0 >= monitor.y,
+            _ => fullscreen == Some(true),
+        };
+        if covers && step == 0 { self.fullscreen_check.1 = 0; return; }
+        if step == 0 {
+            crate::log::info(format!("Full screen not applied (window {inner:?}, monitor {monitor:?}); asking again"));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+            self.fullscreen_check = (now + Duration::from_millis(250), left - 1, 1);
+        } else {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+            self.fullscreen_check = (now + Duration::from_millis(1_000), left, 0);
+        }
+        ctx.request_repaint_after(Duration::from_millis(250));
     }
 
     /// Free space check (one system call). Logged when the level changes.
@@ -1650,6 +1683,7 @@ fn log_frame_rate(ctx: &egui::Context) {
 impl eframe::App for Kiosk {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         log_frame_rate(ctx);
+        self.enforce_fullscreen(ctx);
         if !self.live_checked {
             self.live_checked = true;
             let forced_cpu = std::env::var_os("BOOTHSOFT_LIVE_CPU").is_some_and(|v| v == "1");
