@@ -193,8 +193,10 @@ fn answer<T: DeserializeOwned>(result: Result<ureq::Response, ureq::Error>) -> R
             message: crate::tr!(fr: format!("Réponse du site illisible : {error}"), en: format!("Unreadable answer from the website: {error}")),
         }),
         Err(ureq::Error::Status(code, response)) => {
-            let message = response.into_json::<ErrorBody>().ok().and_then(|body| body.error).unwrap_or_else(|| {
-                crate::tr!(fr: format!("Le site a répondu {code}."), en: format!("The website answered {code}."))
+            let message = response.into_json::<ErrorBody>().ok().and_then(|body| body.error).unwrap_or_else(|| match code {
+                // Not the website's own answer (it always explains in JSON): a firewall in front of it.
+                403 => crate::tr!(fr: "Refusé par le pare-feu devant le site (403) : autorisez /api/booth/ dans ses règles.", en: "Refused by the firewall in front of the website (403): allow /api/booth/ in its rules.").into(),
+                _ => crate::tr!(fr: format!("Le site a répondu {code}."), en: format!("The website answered {code}.")),
             });
             Err(Failure { code, message })
         }
@@ -271,6 +273,7 @@ pub fn send(server: &Server, prepared: &Prepared, started: &Started, progress: &
     let base = server.url(&format!("/api/booth/uploads/{}", started.upload_id));
     let mut file = fs::File::open(&prepared.zip).map_err(io_failure)?;
     let mut buffer = Vec::new();
+    let mut put_pieces = false;
     for index in 0..started.chunks {
         progress(Phase::Send, index, started.chunks);
         let (from, to) = piece_range(index, started.chunk_size, prepared.size);
@@ -280,11 +283,18 @@ pub fn send(server: &Server, prepared: &Prepared, started: &Started, progress: &
         let mut attempt = 0;
         loop {
             if cancel.load(Ordering::Relaxed) { return Err(stopped()); }
-            let result: Result<serde_json::Value, Failure> = answer(agent.put(&format!("{base}/chunks/{index}"))
+            // POST: firewalls in front of websites often refuse PUT. A website that only
+            // knows the first version of the protocol (PUT) answers 404 or 405.
+            let method = if put_pieces { "PUT" } else { "POST" };
+            let result: Result<serde_json::Value, Failure> = answer(agent.request(method, &format!("{base}/chunks/{index}"))
                 .set("Authorization", &server.bearer()).set("X-Upload-Token", &started.upload_token)
                 .set("Content-Type", "application/octet-stream").send_bytes(&buffer));
             match result {
                 Ok(_) => break,
+                Err(failure) if !put_pieces && (failure.code == 404 || failure.code == 405) => {
+                    crate::log::info("Upload pieces: the website wants PUT");
+                    put_pieces = true;
+                }
                 // Network cut or busy server: try again a little later.
                 Err(failure) if (failure.code == 0 || failure.code == 429 || failure.code >= 500) && attempt + 1 < PIECE_ATTEMPTS => {
                     attempt += 1;

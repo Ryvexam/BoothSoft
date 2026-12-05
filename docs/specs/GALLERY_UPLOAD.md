@@ -79,7 +79,7 @@ Toutes les requêtes : `Authorization: Bearer bsk_…`. Réponses JSON ; en erre
 |---|---|---|
 | `GET /api/booth/ping` | — | `{ booth, twoFactor }` |
 | `POST /api/booth/uploads` | `{ totp, fileName, size, sha256 }` | `{ uploadId, uploadToken, chunkSize, chunks, reservation: { reference, client, startDate, endDate } }` |
-| `PUT /api/booth/uploads/{id}/chunks/{i}` | `X-Upload-Token`, octets bruts | `{ received, chunks }` |
+| `POST /api/booth/uploads/{id}/chunks/{i}` (le site accepte aussi `PUT` ; la borne passe à `PUT` si le site répond 404/405) | `X-Upload-Token`, octets bruts | `{ received, chunks }` |
 | `POST /api/booth/uploads/{id}/complete` | `X-Upload-Token` | `202 { status: "processing" }` |
 | `GET /api/booth/uploads/{id}` | `X-Upload-Token` | `{ status: open|processing|done|failed, url?, photos?, videos?, error? }` |
 | `POST /api/booth/pair` (sans clé) | `{}` | `{ deviceCode, userCode, url, expiresIn, interval }` |

@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## [0.18.2] - 2026-12-05
+
+### Fixed
+- Online photo sending stopped at the first piece with "403" when a firewall in front of the website refuses `PUT` (Cloudflare by default rules): pieces are now sent with `POST`, and `PUT` is used only if the website answers 404/405. A 403 that does not come from the website now says it is its firewall.
+
 ## [0.18.1] - 2026-12-05
 
 ### Added
