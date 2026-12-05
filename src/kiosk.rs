@@ -917,10 +917,14 @@ impl Kiosk {
 
     fn open_admin(&mut self) {
         self.screen = Screen::Admin;
-        self.guestbook = None; // closes the microphone; the camera stop ends any recording
-        // Maintenance does not display the live camera texture.
+        self.guestbook = None; // closes the microphone and its recording
+        self.camera.send(CameraCommand::Record(None));
+        // Maintenance does not display the live view, but the camera stays connected:
+        // its live view rests after a minute and it is kept awake, so a reflex never
+        // falls into its own power-off during a long maintenance (it cannot be woken
+        // over USB once off).
         self.preview_filtered = None;
-        self.camera.send(CameraCommand::Stop);
+        self.camera.send(CameraCommand::SetPreviewEnabled(false));
         self.admin_authorized = false;
         self.admin_saved = None;
         self.status.clear();

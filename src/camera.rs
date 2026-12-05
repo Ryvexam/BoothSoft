@@ -692,9 +692,21 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
         let mut reopen = None;
         match &command {
             Ok(CameraCommand::Start { provider, index }) => {
+                let same = camera.is_some() && wanted.as_ref() == Some(&(provider.clone(), *index));
                 wanted = Some((provider.clone(), *index));
                 lost_since = None;
-                reopen = wanted.clone();
+                if same {
+                    // Already open (kept through maintenance): wake it rather than reconnect.
+                    preview_enabled = true;
+                    idle_at = None;
+                    next_preview = Instant::now();
+                    if resting {
+                        if let Some(device) = camera.as_mut() { device.set_idle(false); }
+                        resting = false;
+                    }
+                } else {
+                    reopen = wanted.clone();
+                }
             }
             Err(mpsc::RecvTimeoutError::Timeout) if camera.is_none() && lost_since.is_some() && Instant::now() >= next_retry => {
                 reopen = wanted.clone();

@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## [0.18.4] - 2026-12-05
+
+### Fixed
+- A reflex left alone during a long maintenance fell into its own power-off (BoothSoft closed the camera in maintenance, so nothing kept it awake) and could not be woken over USB afterwards. The camera now stays connected in maintenance: its live view rests after a minute and it is kept awake; back to the photos it simply wakes up, without reconnecting.
+
 ## [0.18.3] - 2026-12-05
 
 ### Fixed

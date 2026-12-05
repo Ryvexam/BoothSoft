@@ -28,7 +28,11 @@ jamais à ces fichiers.
   - mode automatique (scène, A+) : non réglable, la raison s'affiche.
 - **Veille** : l'appareil est maintenu éveillé toutes les 20 s, son arrêt automatique est
   coupé quand le modèle le permet ; le live est coupé quand la borne dort.
-- Reconnexion automatique après une coupure (câble, batterie).
+- Reconnexion automatique après une coupure (câble, batterie) : toutes les 2 s puis 5 s.
+- En maintenance, l'appareil reste connecté (live en pause après une minute, maintenu
+  éveillé). Un appareil **éteint** (interrupteur, ou son propre arrêt automatique) ne
+  peut pas être rallumé par USB : il faut le rallumer à la main, et BoothSoft le
+  reprend tout seul dans les 5 s. D'où le réglage « arrêt automatique : désactivé ».
 
 ## Réglages à faire une fois sur l'appareil
 
