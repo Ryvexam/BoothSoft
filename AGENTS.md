@@ -155,6 +155,7 @@ Accès maintenance dans un scénario : 5 clics rapides en (50, 50) sur le live.
 | `src/kiosk/live_gl.rs` | Live vidéo en OpenGL direct (texture + shader : filtre, miroir, recadrage) |
 | `src/kiosk/burst.rs` | Mode rafale : prise de vue en série et écran de choix |
 | `src/kiosk/admin.rs` | Maintenance : code PIN, pages de réglages, thèmes, quota |
+| `src/kiosk/admin/keyboard.rs` | Clavier tactile de la maintenance (`docs/specs/TOUCH_KEYBOARD.md`) |
 | `src/camera.rs` | Fil caméra, sources (`FrameSource`), détection de mouvement et de présence |
 | `src/mjpeg.rs` | Décodage JPEG rapide (libjpeg-turbo), tolérant aux images corrompues |
 | `src/photo_worker.rs` | Fil photo : filtre, enregistrement, composition avec le cadre |

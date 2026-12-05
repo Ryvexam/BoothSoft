@@ -698,7 +698,7 @@ la bibliothèque. **Portrait** (lot F1.5) : chaque événement choisit paysage, 
 choix de l'invité, et a un cadre pour chaque orientation ; l'image est tournée à
 l'impression (sinon `printer.rs` la déformerait) ; réglage « caméra montée à la verticale ».
 
-### K1 — Clavier tactile de la maintenance (P1, M)
+### K1 — Clavier tactile de la maintenance (P1, M) — ✅ fait (05/12/2026)
 
 Spécification complète : `docs/specs/TOUCH_KEYBOARD.md`. Sans lui, aucun champ de texte
 de la maintenance n'est utilisable sur la borne (nom d'événement, textes du cadre).

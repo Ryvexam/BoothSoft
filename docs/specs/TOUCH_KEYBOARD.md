@@ -1,6 +1,13 @@
 # Spécification — Clavier tactile de la maintenance (chantier K1)
 
-Statut : **à développer**. Prérequis pour saisir du texte sur la borne (écran tactile
+Statut : **fait** (05/12/2026, `src/kiosk/admin/keyboard.rs`). Écarts avec ce qui suit :
+les dispositions réduites `Hex` / `Digits` et la majuscule automatique en début de champ
+ne sont pas faites (la page « 123 » sert pour les chiffres) ; « é è » remplace la rangée
+du haut par les accents le temps d'un choix ; ← → déplacent le curseur. Vérifié sous
+Xvfb (champ « Nom » de l'événement : « Léa » tapé, barre « Modifications non
+enregistrées », « Terminé » referme) ; à vérifier au doigt sur la borne.
+
+Ancien statut : à développer. Prérequis pour saisir du texte sur la borne (écran tactile
 15,6", ni clavier ni souris) : nom d'événement, nom de thème, textes du thème, code
 couleur. Lis d'abord `AGENTS.md`.
 

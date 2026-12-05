@@ -12,6 +12,8 @@ use eframe::egui::{Align, FontId, Layout, Margin, Sense, StrokeKind, UiBuilder};
 
 mod upload;
 mod update_ui;
+mod keyboard;
+pub use keyboard::TouchKeyboard;
 pub use update_ui::UpdateAdmin;
 pub use upload::UploadAdmin;
 
@@ -663,6 +665,7 @@ impl Kiosk {
         self.gb_admin = GuestBookAdmin::default();
         self.upload = UploadAdmin::default();
         self.update = UpdateAdmin::default();
+        self.keyboard.reset();
         self.event_sizes = None;
         self.pin_entry.clear();
         self.new_pin.clear();
@@ -753,6 +756,11 @@ impl Kiosk {
             return;
         }
 
+        // Touch keyboard (`keyboard.rs`): takes the bottom of the screen while a field has the focus.
+        let kb_mode = self.storage.settings.touch_keyboard;
+        self.keyboard.begin_frame(ui.ctx(), kb_mode);
+        let kb_h = self.keyboard.height(ui.ctx(), full, kb_mode);
+        let body = Rect::from_min_max(body.min, Pos2::new(body.right(), body.bottom() - kb_h));
         let side = Rect::from_min_size(body.min, Vec2::new(250.0, body.height()));
         painter.rect_filled(side, 0.0, pal.side);
         let mut nav = ui.new_child(UiBuilder::new().max_rect(side.shrink2(Vec2::new(14.0, 18.0))).layout(Layout::top_down(Align::Min)));
@@ -784,6 +792,8 @@ impl Kiosk {
                     AdminSection::GuestBook => self.page_guestbook(ui, &pal),
                 }
             });
+            // The keyboard has just risen: keep the field above it.
+            if let Some(field) = self.keyboard.take_opened(ui.ctx()) { ui.scroll_to_rect(field, Some(Align::Center)); }
         });
 
         if dirty {
@@ -802,6 +812,11 @@ impl Kiosk {
                 if ui.add(cancel).clicked() { self.request_leave(ui.ctx(), PendingLeave::Discard); }
             });
         }
+        if kb_h > 0.0 {
+            let area = Rect::from_min_max(Pos2::new(full.left(), full.bottom() - kb_h), full.max);
+            self.keyboard.show(ui, area, &pal);
+        }
+        self.keyboard.end_frame(ui.ctx());
         self.render_leave_dialog(ui.ctx(), full, &pal);
         self.render_delete_event_dialog(ui.ctx(), full, &pal);
         self.render_message_dialogs(ui.ctx(), full, &pal);
@@ -948,6 +963,8 @@ impl Kiosk {
             }
             if response.clicked() { self.admin_section = section; }
         }
+        // While the touch keyboard is up there may be no room: the credit comes back with the full menu.
+        if ui.available_height() < 90.0 { return; }
         ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             let faint = ui::alpha(pal.side_ink, 140);
@@ -1407,6 +1424,10 @@ impl Kiosk {
             divider(ui, pal);
             row(ui, pal, tr!(fr: "Réveil automatique", en: "Automatic wake-up"), tr!(fr: "La borne se réveille quand quelqu'un s'approche.", en: "The booth wakes up when someone walks up."), |ui| {
                 toggle(ui, pal, &mut self.storage.settings.wake_on_motion);
+            });
+            divider(ui, pal);
+            row(ui, pal, tr!(fr: "Clavier tactile", en: "Touch keyboard"), tr!(fr: "S'ouvre en touchant un champ de texte. Auto : se cache si un vrai clavier est branché.", en: "Opens when a text field is touched. Auto: hides when a real keyboard is used."), |ui| {
+                segmented(ui, pal, &mut self.storage.settings.touch_keyboard, &[(2, tr!(fr: "Non", en: "Off")), (1, tr!(fr: "Oui", en: "On")), (0, "Auto")]);
             });
             divider(ui, pal);
             row(ui, pal, tr!(fr: "Plein écran", en: "Full screen"), tr!(fr: "Mode borne : aucune fenêtre ni barre visible.", en: "Kiosk mode: no window or bar visible."), |ui| {
