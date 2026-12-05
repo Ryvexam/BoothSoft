@@ -21,7 +21,6 @@ mod ui;
 use ui::{Icon, Kind, Palette};
 use crate::tr;
 
-const COUNTDOWN_SECONDS: u64 = 7;
 /// Worker wake-up: one repaint (see `Kiosk::new`).
 const WAKE: Duration = Duration::from_millis(1);
 /// Thank-you screen duration before returning to the attract screen.
@@ -1214,8 +1213,10 @@ impl Kiosk {
     }
 
     fn render_countdown(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let elapsed = self.shot_started.map(|start| start.elapsed()).unwrap_or(Duration::from_secs(COUNTDOWN_SECONDS));
-        let remaining = COUNTDOWN_SECONDS.saturating_sub(elapsed.as_secs());
+        // Set in maintenance (Events › Photo session), 3 to 10 s.
+        let countdown = u64::from(self.storage.settings.countdown_seconds.clamp(3, 10));
+        let elapsed = self.shot_started.map(|start| start.elapsed()).unwrap_or(Duration::from_secs(countdown));
+        let remaining = countdown.saturating_sub(elapsed.as_secs());
         if self.shot_started.is_some() && remaining == 0 && self.capture_pending.is_none() {
             self.shot_started = None;
             self.capture_pending = Some(Instant::now());
@@ -1255,7 +1256,7 @@ impl Kiosk {
         let center = rect.center() - Vec2::new(0.0, 20.0 * scale);
         painter.circle_filled(center, radius, Color32::from_black_alpha(95));
         // One arc segment per second: the ring only changes when the number does.
-        let segments = COUNTDOWN_SECONDS as usize;
+        let segments = countdown as usize;
         let span = std::f32::consts::TAU / segments as f32;
         for i in 0..segments {
             let start = -std::f32::consts::FRAC_PI_2 + i as f32 * span + 0.06;

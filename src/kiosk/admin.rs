@@ -1219,7 +1219,11 @@ impl Kiosk {
             });
         });
 
-        card(ui, pal, tr!(fr: "Séance photo", en: "Photo session"), tr!(fr: "Compte à rebours de 7 secondes, puis…", en: "7-second countdown, then…"), |ui| {
+        card(ui, pal, tr!(fr: "Séance photo", en: "Photo session"), "", |ui| {
+            row(ui, pal, tr!(fr: "Compte à rebours", en: "Countdown"), tr!(fr: "Avant chaque photo, le temps de se placer.", en: "Before each photo, time to get in place."), |ui| {
+                step_u8(ui, pal, &mut self.storage.settings.countdown_seconds, (3, 10), 1, |v| format!("{v} s"));
+            });
+            divider(ui, pal);
             row(ui, pal, tr!(fr: "Proposer le mode rafale", en: "Offer burst mode"), tr!(fr: "Sur le live, les invités choisissent « Une photo » ou « Rafale » (« Une photo » est présélectionnée).", en: "On the live view, guests choose “Single photo” or “Burst” (“Single photo” is preselected)."), |ui| {
                 toggle(ui, pal, &mut self.storage.settings.burst_enabled);
             });

@@ -52,7 +52,7 @@ Réveil de l'interface : chaque fil reçoit une fonction qui appelle
    Ready ───────────────────────▶ Welcome (veille) ──────────────────▶ Ready
      │ déclencheur
      ▼
-  Countdown (7 s) ── photo simple ──▶ Processing ──▶ Review ──▶ Thanks (6 s) ──▶ Ready
+  Countdown (3–10 s, 7 par défaut) ── photo simple ──▶ Processing ──▶ Review ──▶ Thanks (6 s) ──▶ Ready
      │                                               │  ▲
      │                                  « Reprendre » ┘  └ « Photo suivante » (séries 2–4)
      └── rafale : N photos espacées de 0,9 s ──▶ Processing ──▶ Pick ──▶ Thanks ──▶ Ready

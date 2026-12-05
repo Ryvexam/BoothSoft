@@ -641,7 +641,7 @@ Après une saison (des milliers de séances), le démarrage et la RAM grossissen
   développement prend du retard.
 - **Réimpression** : en maintenance, « Réimprimer la dernière séance » ; côté invité,
   « Encore un tirage ? » sur l'écran de remerciement pendant 6 s.
-- **Texte du décompte et durée** réglables (3, 5, 7 s).
+- **Texte du décompte et durée** réglables : durée faite (05/12/2026, 3 à 10 s), texte à faire.
 - **Langue** : voir le chantier L1 (anglais par défaut, français, espagnol, chinois).
 - **Curseur** : masqué en mode borne (aujourd'hui visible si une souris est branchée).
 

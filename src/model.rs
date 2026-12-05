@@ -31,6 +31,8 @@ pub struct Settings {
     /// Touch keyboard of the maintenance: 0 automatic (hidden once a physical keyboard
     /// types), 1 always, 2 never (`docs/specs/TOUCH_KEYBOARD.md`).
     pub touch_keyboard: u8,
+    /// Countdown before each photo, in seconds (3..=10, default 7).
+    pub countdown_seconds: u8,
     /// Inactivity before the attract screen ("veille") replaces the live view.
     pub sleep_minutes: u16,
     /// While asleep, wake up to the live view when someone walks up to the booth.
@@ -191,6 +193,7 @@ impl Default for Settings {
             live_fps: 30,
             brightness: 0,
             touch_keyboard: 0,
+            countdown_seconds: 7,
             sleep_minutes: 5,
             wake_on_motion: true,
             max_copies: 10,
@@ -235,6 +238,7 @@ impl Settings {
         self.live_fps = self.live_fps.clamp(10, 30);
         self.brightness = self.brightness.clamp(-9, 9);
         if self.touch_keyboard > 2 { self.touch_keyboard = 0; }
+        self.countdown_seconds = self.countdown_seconds.clamp(3, 10);
         self.sleep_minutes = self.sleep_minutes.clamp(1, 60);
         self.max_copies = self.max_copies.clamp(1, 10);
         self.burst_count = self.burst_count.clamp(3, 10);
