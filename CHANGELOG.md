@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-05
+
+### Changed
+- Releases are built, signed and published by GitHub Actions (`docs/specs/UPDATES.md`): the first version installed with the « Mettre à jour » button.
+
 ## [0.18.0] - 2026-12-05
 
 ### Added
