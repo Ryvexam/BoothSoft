@@ -219,6 +219,8 @@ photo perdue. Figer l'application (test intégré) : même résultat. 0 % CPU po
 > d'or en cours aussi. Test : `BOOTHSOFT_SYNTHETIC_UNPLUG=5-14` débranche la caméra
 > simulée entre 5 et 14 s : retour au live seul en 11 s. **Reste** : repli webcam,
 > chien de garde d'image figée, exposition, mise au point (avec le Canon, A1).
+> **05/12/2026** : photo manquée → second déclenchement puis image du live ; live figé
+> 10 s → reconnexion. Restent : repli webcam, mise au point périodique.
 
 **À faire** (en plus de la fiche A1).
 - Reconnexion sans fin : toutes les 2 s, puis 5 s, sans réveiller l'interface.

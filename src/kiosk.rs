@@ -75,6 +75,9 @@ const REVIEW_HINT: Duration = Duration::from_secs(30);
 const REVIEW_TITLES: [(&str, &str); 5] = [("Magnifique !", "Gorgeous!"), ("Superbe !", "Superb!"), ("Quelle allure !", "Looking sharp!"), ("Parfait !", "Perfect!"), ("Sublime !", "Stunning!")];
 
 /// What the shutter does on the live view.
+/// Longest wait for a photo after the countdown (two shots of a reflex, then the live image).
+const CAPTURE_TIMEOUT: Duration = Duration::from_secs(25);
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum GuestMode { Photo, Burst, GuestBook }
 
@@ -1240,7 +1243,8 @@ impl Kiosk {
                 ctx.request_repaint_after(at - Instant::now());
             }
         }
-        if self.capture_pending.is_some_and(|pending| pending.elapsed() > Duration::from_secs(8)) {
+        // Safety net only: the camera thread shoots twice, then falls back to the live image.
+        if self.capture_pending.is_some_and(|pending| pending.elapsed() > CAPTURE_TIMEOUT) {
             self.capture_pending = None;
             self.status = "Camera capture timed out".into();
             self.screen = Screen::Error;
@@ -1288,7 +1292,7 @@ impl Kiosk {
         // The countdown changes once a second; avoid 30-60 FPS UI work.
         if let Some(pending) = self.capture_pending {
             // Camera worker wakes the UI on completion; only schedule the deadline.
-            ctx.request_repaint_after(Duration::from_secs(8).saturating_sub(pending.elapsed()));
+            ctx.request_repaint_after(CAPTURE_TIMEOUT.saturating_sub(pending.elapsed()));
         } else if remaining > 0 {
             let until_next_second = 1_000 - u64::from(elapsed.subsec_millis());
             ctx.request_repaint_after(Duration::from_millis(until_next_second));

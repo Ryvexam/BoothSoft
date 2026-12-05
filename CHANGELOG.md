@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+### Added
+- Camera self-repair (roadmap Z2): a missed photo is taken again once, then the live image becomes the photo instead of an error screen; a live view frozen on the very same detailed picture for 10 s is reconnected (uniform black frames, such as a lens cap, are not counted).
+
 ## [0.18.4] - 2026-12-05
 
 ### Fixed

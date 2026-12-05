@@ -594,6 +594,20 @@ impl FrameSource for SyntheticSource {
 /// With the preview stopped for this long (maintenance, a sleep screen without
 /// presence detection), the source may rest. A review screen is shorter than this.
 const IDLE_AFTER: Duration = Duration::from_secs(60);
+/// The very same live image for this long: the camera's live view is stuck, reconnect.
+const FROZEN_AFTER: Duration = Duration::from_secs(10);
+
+/// Cheap fingerprint of a live frame (one byte in ~1000) and whether it has any detail:
+/// a uniform image (black, lens cap) is legitimately identical from frame to frame.
+fn frame_fingerprint(raw: &[u8]) -> (u64, bool) {
+    let (mut hash, mut low, mut high) = (0xcbf2_9ce4_8422_2325_u64, u8::MAX, 0u8);
+    for &byte in raw.iter().step_by(1009) {
+        hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+        low = low.min(byte);
+        high = high.max(byte);
+    }
+    (hash, high.saturating_sub(low) > 8)
+}
 
 /// Prefer a native 720p/30 FPS MJPEG stream: smooth live view, cheap to decode.
 /// Fall back when the camera driver does not expose MJPEG.
@@ -667,6 +681,9 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
     let mut next_retry = Instant::now();
     let mut read_failures = 0u32;
     let mut last_read_error = String::new();
+    // Frozen live view watchdog (off for the simulated cameras, which may be still).
+    let frozen_watch = std::env::var_os("BOOTHSOFT_SYNTHETIC_CAMERA").is_none();
+    let mut frozen: Option<(u64, Instant)> = None;
     // Rest of the source (`FrameSource::set_idle`) and its keep-alive.
     let mut resting = false;
     let mut idle_at: Option<Instant> = None;
@@ -755,7 +772,21 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
                 if let Some(device) = camera.as_mut() {
                     if resting { device.set_idle(false); resting = false; }
                     // Captures get a fresh buffer: they leave for the photo worker.
-                    match device.capture() {
+                    // A missed shot is taken again once, then the live image is used:
+                    // a slightly softer photo beats an error screen.
+                    let mut result = device.capture();
+                    if let Err(error) = &result {
+                        crate::log::info(format!("Capture failed ({error}), shooting again"));
+                        result = device.capture();
+                    }
+                    if let Err(error) = &result {
+                        crate::log::info(format!("Second capture failed ({error}): the live image becomes the photo"));
+                        let mut buffer = Vec::new();
+                        if let Ok((width, height)) = device.read(&mut buffer, false) {
+                            if let Some(image) = RgbImage::from_raw(width, height, buffer) { result = Ok(Captured::Rgb(image)); }
+                        }
+                    }
+                    match result {
                         Ok(image) => {
                             // Do not decode a second frame in the same iteration.
                             next_preview = Instant::now() + interval;
@@ -870,6 +901,21 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
             match &result { Ok(_) => read_failures = 0, Err(error) => { read_failures += 1; last_read_error.clone_from(error); } }
             if let Ok(frame) = result {
                 let now = Instant::now();
+                // Frozen live view: the same detailed picture for 10 s (sensor noise
+                // always changes a real one) → treated as a lost camera, reconnected.
+                if frozen_watch {
+                    let (print, detailed) = frame_fingerprint(frame.as_raw());
+                    match frozen {
+                        Some((same, since)) if same == print && detailed => {
+                            if now.duration_since(since) >= FROZEN_AFTER {
+                                read_failures = LOST_AFTER_FAILURES;
+                                last_read_error = "live view frozen".into();
+                                frozen = None;
+                            }
+                        }
+                        _ => frozen = Some((print, now)),
+                    }
+                }
                 if let Some(sink) = recorder.as_ref() {
                     // Every frame is recorded, moving or not (no motion gate).
                     if let Some(jpeg) = record_jpeg(device.as_ref(), &frame) {
@@ -1052,6 +1098,18 @@ mod tests {
         worker.send(CameraCommand::Start { provider: "absent".into(), index: 0 });
         let CameraEvent::Lost(error) = wait(&|e| matches!(e, CameraEvent::Lost(_))) else { unreachable!() };
         assert!(error.contains("absent"), "{error}");
+    }
+
+    #[test]
+    fn a_frozen_frame_is_recognised_but_not_a_black_one() {
+        let detailed: Vec<u8> = (0..200_000u32).map(|i| (i * 7 % 251) as u8).collect();
+        let (a, detail_a) = frame_fingerprint(&detailed);
+        assert!(detail_a);
+        assert_eq!(frame_fingerprint(&detailed).0, a, "same image, same fingerprint");
+        let mut noisy = detailed.clone();
+        noisy[1009 * 5] ^= 1;
+        assert_ne!(frame_fingerprint(&noisy).0, a, "sensor noise changes it");
+        assert!(!frame_fingerprint(&vec![0u8; 200_000]).1, "a black image is not 'frozen'");
     }
 
     #[test]
