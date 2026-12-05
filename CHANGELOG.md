@@ -16,7 +16,7 @@
 - Guest book switch on its own maintenance page; version shown next to "Maintenance".
 
 ### Fixed
-- Windows: a booth started in the background (session start, guard, scheduled task) stayed at its default window size with the taskbar visible, because Windows ignores a full-screen request made before the window has the focus. BoothSoft now checks after start-up that its window covers the monitor, asks again, then falls back to a borderless window over the whole monitor.
+- Windows: a booth started in the background (session start, guard, scheduled task) stayed at its default window size with the taskbar visible, because Windows ignores a full-screen request made before the window has the focus. BoothSoft now checks after start-up that its window covers the monitor, and otherwise places its (borderless from creation) window over the whole monitor itself; on Windows it goes straight to that, a second full-screen request leaving the drawing area offset.
 
 ### Changed
 - Photos are encoded by libjpeg-turbo instead of the pure Rust encoder, same quality factor and full chroma (4:4:4): encoding is about 5 times faster, and a photo with its frame takes 68 ms of processing instead of 248 ms (720p capture; PSNR 40.85 dB vs 40.82 dB before).

@@ -642,6 +642,7 @@ impl Kiosk {
                 self.system_printer = self.system_printer.take().or_else(printer::default_printer);
                 if previous.as_ref().is_some_and(|p| p.fullscreen != self.storage.settings.fullscreen) {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.storage.settings.fullscreen));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(!self.storage.settings.fullscreen));
                 }
                 self.admin_saved = Some(self.storage.settings.clone());
                 true

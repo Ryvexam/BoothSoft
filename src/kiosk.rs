@@ -378,7 +378,7 @@ impl Kiosk {
         });
         let covers = match (inner, monitor) {
             (Some(inner), Some(monitor)) => inner.width() + 2.0 >= monitor.x && inner.height() + 2.0 >= monitor.y
-                && outer.is_none_or(|o| o.min.x <= 1.0 && o.min.y <= 1.0),
+                && inner.min.x <= 1.0 && inner.min.y <= 1.0,
             _ => true,
         };
         if covers {
@@ -388,20 +388,25 @@ impl Kiosk {
         }
         if attempts >= 8 { return; }
         let monitor = monitor.unwrap_or(egui::vec2(1920.0, 1080.0));
+        // Windows (session shell started before the desktop): the full-screen request is
+        // ignored and a second one leaves the drawing surface taller than the window.
+        // Go straight to the borderless window there.
+        let step = if cfg!(windows) { 1 } else { step };
         if step == 0 {
             crate::log::info(format!("Full screen not applied (window {:?}, monitor {monitor:?}); asking again", inner.map(|r| r.size())));
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
             self.fullscreen_check = (now + Duration::from_millis(700), attempts + 1, 1);
         } else {
-            crate::log::info("Full screen still not applied: borderless window over the whole monitor");
+            crate::log::info(format!("Full screen still not applied (drawing area {inner:?}, window {outer:?}): borderless window over the whole monitor"));
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(false));
-            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(0.0, 0.0)));
+            // A border Windows keeps above the drawing area is pushed off the screen.
+            let border = match (inner, outer) { (Some(i), Some(o)) => i.min - o.min, _ => egui::Vec2::ZERO };
+            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(-border.x, -border.y)));
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(monitor));
             ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnTop));
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-            self.fullscreen_check = (now + Duration::from_millis(1_000), attempts + 1, 0);
+            self.fullscreen_check = (now + Duration::from_millis(1_000), attempts + 1, 1);
         }
         ctx.request_repaint_after(Duration::from_millis(300));
     }

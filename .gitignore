@@ -22,3 +22,6 @@ Thumbs.db
 .vscode/
 *.swp
 __pycache__/
+
+# Release ZIPs (published as GitHub release assets, never committed)
+/dist/

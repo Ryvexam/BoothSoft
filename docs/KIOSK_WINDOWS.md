@@ -48,9 +48,9 @@ Set-ItemProperty $k Shell 'C:\BoothSoft\boothsoft-guard.exe --on-close explorer.
   BoothSoft.
 - Sans `--on-close`, une fermeture voulue laisse un écran noir (rien d'autre ne tourne) :
   `Ctrl+Alt+Suppr` permet alors de fermer la session.
-- Si Windows lance BoothSoft avant d'avoir donné la main à sa fenêtre, BoothSoft
-  redemande le plein écran puis passe en fenêtre sans bordure à la taille de l'écran
-  (journal : `Full screen not applied`).
+- En plein écran, la fenêtre est créée sans bordure. Si Windows ignore la demande de
+  plein écran (lancement comme shell, avant le bureau), BoothSoft la place lui-même sur
+  tout l'écran (journal : `Full screen not applied`).
 
 Pour annuler : supprimer la valeur `Shell` de ce compte (depuis l'administrateur :
 charger `C:\Users\Borne\NTUSER.DAT` avec `reg load`).
@@ -74,5 +74,7 @@ Un reflex garde sa propre mise en veille : la désactiver dans le menu de l'appa
 par le fournisseur de caméra (`keep_alive`), mais le réglage de l'appareil reste le
 plus sûr. Sur un boîtier alimenté par adaptateur secteur, la batterie ne compte pas.
 
-La luminosité des photos se règle dans Maintenance → Caméra (en tiers de diaphragme) ;
-elle n'agit que si l'appareil mesure lui-même l'exposition (modes P, Tv ou Av).
+La luminosité des photos se règle dans Maintenance → Caméra (en tiers de diaphragme).
+Ce que le réglage commande dépend du fournisseur de caméra : correction d'exposition
+quand l'appareil mesure lui-même, vitesse d'obturation quand il est en manuel ; s'il ne
+peut pas s'appliquer, la raison s'affiche sous le réglage.

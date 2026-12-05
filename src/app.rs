@@ -136,7 +136,11 @@ pub fn run(extensions: Extensions) -> eframe::Result {
             .with_title("BoothSoft — Photo kiosk")
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([900.0, 650.0])
-            .with_fullscreen(storage.settings.fullscreen),
+            .with_fullscreen(storage.settings.fullscreen)
+            // Created without borders: if Windows ignores the full-screen request, the
+            // fallback only has to move and size it (removing borders later shifts
+            // the drawing area under the old title bar).
+            .with_decorations(!storage.settings.fullscreen),
         ..Default::default()
     };
     eframe::run_native("boothsoft", options, Box::new(move |cc| {
