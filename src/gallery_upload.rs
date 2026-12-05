@@ -327,6 +327,64 @@ fn wait(duration: Duration, cancel: &AtomicBool) {
     while Instant::now() < until && !cancel.load(Ordering::Relaxed) { std::thread::sleep(Duration::from_millis(200)); }
 }
 
+/// Connecting by QR code (`docs/specs/GALLERY_UPLOAD.md` § Connexion par QR code): the
+/// booth's secret, the short code shown on screen and the page the owner scans.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pairing {
+    pub device_code: String,
+    pub user_code: String,
+    pub url: String,
+    pub expires_in: u64,
+    pub interval: u64,
+}
+
+#[derive(Deserialize)]
+struct PairAnswer {
+    status: String,
+    key: Option<String>,
+    booth: Option<String>,
+}
+
+/// Asks the website for a pairing. No key needed. The page to scan must be on the
+/// address set in maintenance (a QR code never sends the owner elsewhere).
+pub fn pair_start(address: &str) -> Result<Pairing, Failure> {
+    let base = normalize_address(address).map_err(|message| Failure { code: 0, message })?;
+    let pairing: Pairing = answer(agent().post(&format!("{base}/api/booth/pair")).send_json(serde_json::json!({})))?;
+    let short = pairing.user_code.len() <= 16 && pairing.user_code.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    if !pairing.url.starts_with(&format!("{base}/")) || pairing.url.len() > 300 || !short || pairing.device_code.len() > 200 {
+        return Err(Failure { code: 200, message: crate::tr!(fr: "Réponse du site inattendue pour la connexion par QR code.", en: "Unexpected answer from the website for the QR code connection.").into() });
+    }
+    Ok(pairing)
+}
+
+/// Waits until the owner approves on the website: the booth's key and name. Polls every
+/// `interval` seconds until the pairing expires (the website answers 410) or `cancel`.
+pub fn pair_wait(address: &str, pairing: &Pairing, cancel: &AtomicBool) -> Result<(String, String), Failure> {
+    let base = normalize_address(address).map_err(|message| Failure { code: 0, message })?;
+    let interval = Duration::from_secs(pairing.interval.clamp(2, 30));
+    let until = Instant::now() + Duration::from_secs(pairing.expires_in.clamp(30, 3600) + 30);
+    let mut network_errors = 0;
+    while Instant::now() < until {
+        wait(interval, cancel);
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Failure { code: 0, message: crate::tr!(fr: "Connexion annulée.", en: "Connection cancelled.").into() });
+        }
+        let result: Result<PairAnswer, Failure> = answer(agent().post(&format!("{base}/api/booth/pair/poll")).send_json(serde_json::json!({ "deviceCode": pairing.device_code })));
+        match result {
+            Ok(PairAnswer { status, key: Some(key), booth }) if status == "approved" => {
+                let key = valid_key(&key).map_err(|message| Failure { code: 200, message })?.to_string();
+                return Ok((key, booth.unwrap_or_default()));
+            }
+            Ok(_) => network_errors = 0,
+            // Venue Wi-Fi drops for a moment: keep waiting.
+            Err(failure) if failure.code == 0 && network_errors < 10 => network_errors += 1,
+            Err(failure) => return Err(failure),
+        }
+    }
+    Err(Failure { code: 410, message: crate::tr!(fr: "QR code expiré : affichez-en un nouveau.", en: "QR code expired: show a new one.").into() })
+}
+
 /// QR code modules of `text` (true = dark), row by row, for drawing in maintenance.
 pub fn qr_modules(text: &str) -> Option<(usize, Vec<bool>)> {
     let code = qrcode::QrCode::with_error_correction_level(text.as_bytes(), qrcode::EcLevel::M).ok()?;
@@ -367,6 +425,56 @@ mod tests {
         let failure = ping(&server).unwrap_err();
         assert_eq!(failure.code, 302);
         assert!(failure.message.contains("https://other.example/api"), "{}", failure.message);
+        site.join().unwrap();
+    }
+
+    /// A fake website answering `answers(base)` in order, one request each.
+    fn fake_site(answers: impl FnOnce(&str) -> Vec<(&'static str, String)>) -> (String, std::thread::JoinHandle<()>) {
+        use std::io::Write;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let replies = answers(&base);
+        let site = std::thread::spawn(move || {
+            for (status, body) in replies {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0u8; 4096];
+                let _ = stream.read(&mut request);
+                let reply = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                stream.write_all(reply.as_bytes()).unwrap();
+            }
+        });
+        (base, site)
+    }
+
+    #[test]
+    fn qr_pairing_gets_the_key_once_approved() {
+        let (base, site) = fake_site(|base| vec![
+            ("200 OK", format!(r#"{{"ok":true,"deviceCode":"d3v1c3c0d3d3v1c3c0d3","userCode":"ABCD-2345","url":"{base}/admin/booth-pair?code=ABCD-2345","expiresIn":600,"interval":2}}"#)),
+            ("200 OK", r#"{"ok":true,"status":"pending"}"#.into()),
+            ("200 OK", r#"{"ok":true,"status":"approved","key":"bsk_0123456789abcdefghij","booth":"Borne 1"}"#.into()),
+        ]);
+        let pairing = pair_start(&base).unwrap();
+        assert_eq!(pairing.user_code, "ABCD-2345");
+        let (key, booth) = pair_wait(&base, &pairing, &AtomicBool::new(false)).unwrap();
+        assert_eq!((key.as_str(), booth.as_str()), ("bsk_0123456789abcdefghij", "Borne 1"));
+        site.join().unwrap();
+    }
+
+    #[test]
+    fn qr_pairing_never_shows_a_page_on_another_site() {
+        let (base, site) = fake_site(|_| vec![
+            ("200 OK", r#"{"ok":true,"deviceCode":"d3v1c3c0d3d3v1c3c0d3","userCode":"ABCD-2345","url":"https://other.example/pair","expiresIn":600,"interval":2}"#.into()),
+        ]);
+        assert!(pair_start(&base).is_err());
+        site.join().unwrap();
+    }
+
+    #[test]
+    fn qr_pairing_stops_when_the_website_says_expired() {
+        let (base, site) = fake_site(|_| vec![("410 Gone", r#"{"error":"QR code expiré"}"#.into())]);
+        let pairing = Pairing { device_code: "x".repeat(30), user_code: "ABCD-2345".into(), url: format!("{base}/p"), expires_in: 600, interval: 2 };
+        let failure = pair_wait(&base, &pairing, &AtomicBool::new(false)).unwrap_err();
+        assert_eq!(failure.code, 410);
         site.join().unwrap();
     }
 

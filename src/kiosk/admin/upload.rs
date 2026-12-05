@@ -19,11 +19,32 @@ pub struct UploadAdmin {
     key_entry: String,
     ping: Option<Receiver<Result<upload::Ping, Failure>>>,
     job: Option<Job>,
+    pair: Option<Pair>,
+}
+
+/// QR code modules: width and dark cells.
+type Qr = (usize, Vec<bool>);
+
+/// « Connecter avec un QR code » in progress: the website's QR code, then the key.
+struct Pair {
+    rx: Receiver<PairMsg>,
+    cancel: Arc<AtomicBool>,
+    shown: Option<(upload::Pairing, Option<Qr>)>,
+}
+
+enum PairMsg {
+    Started(upload::Pairing),
+    Done(Result<(String, String), Failure>),
+}
+
+impl Drop for Pair {
+    // Leaving maintenance or cancelling stops the waiting thread.
+    fn drop(&mut self) { self.cancel.store(true, Ordering::Relaxed); }
 }
 
 impl UploadAdmin {
     pub fn job_idle(&self) -> bool { self.job.is_none() }
-    pub fn busy(&self) -> bool { self.ping.is_some() || self.job.as_ref().is_some_and(|job| job.rx.is_some()) }
+    pub fn busy(&self) -> bool { self.ping.is_some() || self.pair.is_some() || self.job.as_ref().is_some_and(|job| job.rx.is_some()) }
 }
 
 struct Job {
@@ -102,6 +123,7 @@ impl Kiosk {
                 Err(failure) => tr!(fr: format!("Connexion impossible : {failure}"), en: format!("Connection failed: {failure}")),
             };
         }
+        self.poll_pairing();
         let key = self.upload_key();
         card(ui, pal, tr!(fr: "Envoi des photos en ligne", en: "Online photo sending"),
              tr!(fr: "Facultatif. Après l'événement, envoie le ZIP de l'événement à votre site, qui publie une galerie privée pour le client. Seule sortie réseau de la borne, toujours à la main.",
@@ -141,6 +163,8 @@ impl Kiosk {
                 }
             }
             divider(ui, pal);
+            self.pairing_row(ui, pal, key.is_some());
+            divider(ui, pal);
             let testing = self.upload.ping.is_some();
             row(ui, pal, tr!(fr: "Tester la connexion", en: "Test the connection"), tr!(fr: "Vérifie l'adresse et la clé.", en: "Checks the address and the key."), |ui| {
                 let label = if testing { tr!(fr: "Test…", en: "Testing…") } else { tr!(fr: "Tester", en: "Test") };
@@ -158,6 +182,82 @@ impl Kiosk {
                     }
                 }
             });
+        });
+    }
+
+    fn poll_pairing(&mut self) {
+        let Some(message) = self.upload.pair.as_ref().and_then(|pair| pair.rx.try_recv().ok()) else { return };
+        match message {
+            PairMsg::Started(pairing) => {
+                let qr = upload::qr_modules(&pairing.url);
+                if let Some(pair) = self.upload.pair.as_mut() { pair.shown = Some((pairing, qr)); }
+            }
+            PairMsg::Done(result) => {
+                self.upload.pair = None;
+                self.status = match result.map_err(|f| f.message).and_then(|(key, booth)| {
+                    upload::save_key(&self.storage.root, &key).map(|()| booth).map_err(|e| e.to_string())
+                }) {
+                    Ok(booth) => {
+                        crate::log::info(format!("Upload key received by QR code ({booth})"));
+                        self.upload.key = None;
+                        tr!(fr: format!("Borne connectée au site : {booth}"), en: format!("Booth connected to the website: {booth}"))
+                    }
+                    Err(error) => tr!(fr: format!("Connexion par QR code impossible : {error}"), en: format!("QR code connection failed: {error}")),
+                };
+            }
+        }
+    }
+
+    /// « Connecter avec un QR code »: no key to type, the owner scans and confirms on the website.
+    fn pairing_row(&mut self, ui: &mut egui::Ui, pal: &Pal, has_key: bool) {
+        if let Some(pair) = &self.upload.pair {
+            let mut cancel = false;
+            match &pair.shown {
+                Some((pairing, qr)) => {
+                    ui.vertical_centered(|ui| {
+                        if let Some((width, modules)) = qr { qr_code(ui, *width, modules, 280.0); }
+                        ui.add_space(10.0);
+                        ui.label(text(&pairing.user_code, 34.0, pal.ink));
+                        ui.add_space(6.0);
+                        ui.label(text(tr!(fr: "Scannez avec votre téléphone connecté au site, vérifiez que ce code est le même, puis confirmez. La borne reçoit sa clé toute seule.",
+                                          en: "Scan with your phone signed in to the website, check that this code matches, then confirm. The booth receives its key by itself."), 15.0, pal.muted));
+                        ui.add_space(8.0);
+                        if btn(ui, pal, tr!(fr: "Annuler", en: "Cancel"), Btn::Secondary).clicked() { cancel = true; }
+                    });
+                }
+                None => {
+                    row(ui, pal, tr!(fr: "Connecter avec un QR code", en: "Connect with a QR code"), tr!(fr: "Demande au site…", en: "Asking the website…"), |ui| {
+                        if btn(ui, pal, tr!(fr: "Annuler", en: "Cancel"), Btn::Secondary).clicked() { cancel = true; }
+                    });
+                }
+            }
+            if cancel { self.upload.pair = None; }
+            return;
+        }
+        let hint = if has_key { tr!(fr: "Remplace la clé actuelle.", en: "Replaces the current key.") } else { tr!(fr: "Sans recopier de clé : scannez le QR code avec votre téléphone.", en: "No key to copy: scan the QR code with your phone.") };
+        let address = self.storage.settings.upload_url.clone();
+        row(ui, pal, tr!(fr: "Connecter avec un QR code", en: "Connect with a QR code"), hint, |ui| {
+            if btn_enabled(ui, pal, upload::normalize_address(&address).is_ok(), tr!(fr: "Afficher le QR code", en: "Show the QR code"), Btn::Primary) {
+                let (tx, rx) = std::sync::mpsc::sync_channel(2);
+                let cancel = Arc::new(AtomicBool::new(false));
+                let stop = Arc::clone(&cancel);
+                let wake = ui.ctx().clone();
+                let spawned = std::thread::Builder::new().name("bs-upload-pair".into()).spawn(move || {
+                    match upload::pair_start(&address) {
+                        Ok(pairing) => {
+                            let _ = tx.send(PairMsg::Started(pairing.clone()));
+                            wake.request_repaint_after(Duration::from_millis(1));
+                            let _ = tx.send(PairMsg::Done(upload::pair_wait(&address, &pairing, &stop)));
+                        }
+                        Err(failure) => { let _ = tx.send(PairMsg::Done(Err(failure))); }
+                    }
+                    wake.request_repaint_after(Duration::from_millis(1));
+                });
+                if spawned.is_ok() {
+                    crate::log::info("Upload: QR code connection started");
+                    self.upload.pair = Some(Pair { rx, cancel, shown: None });
+                }
+            }
         });
     }
 

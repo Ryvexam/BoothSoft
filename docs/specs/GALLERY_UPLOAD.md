@@ -34,6 +34,24 @@ protocole HTTP (ci-dessous) que le site de l'exploitant implémente.
 
 Chaque morceau porte en plus le secret de l'envoi (`uploadToken`).
 
+## Connexion par QR code (sans recopier la clé)
+
+Ajout du 05/12/2026. Même principe que l'appairage d'une télé (RFC 8628, « device flow ») :
+
+1. Maintenance → Données & export → **Connecter avec un QR code** (l'adresse du site doit
+   être réglée). La borne demande `POST /api/booth/pair` (sans clé) et reçoit un secret
+   `deviceCode` qu'elle garde, un code court `userCode` et l'adresse de la page à scanner.
+2. La borne affiche le QR code de cette page et le code court. La page doit être sur
+   l'adresse réglée (sinon refus : un QR code n'envoie jamais ailleurs).
+3. Le gérant scanne avec son téléphone connecté au site, vérifie que le code est le même
+   que sur la borne, choisit la borne et confirme avec son code 2FA.
+4. La borne interroge `POST /api/booth/pair/poll { deviceCode }` toutes les `interval`
+   secondes : `pending`, puis une seule fois `approved` avec la clé, enregistrée comme une
+   clé tapée. `410` = expiré (10 min côté site) ; quelques coupures réseau sont tolérées.
+
+Tout le travail réseau sur le fil `bs-upload-pair` ; quitter la maintenance ou « Annuler »
+l'arrête. La saisie de la clé à la main reste possible.
+
 ## Parcours
 
 Maintenance → Données & export :
@@ -64,6 +82,8 @@ Toutes les requêtes : `Authorization: Bearer bsk_…`. Réponses JSON ; en erre
 | `PUT /api/booth/uploads/{id}/chunks/{i}` | `X-Upload-Token`, octets bruts | `{ received, chunks }` |
 | `POST /api/booth/uploads/{id}/complete` | `X-Upload-Token` | `202 { status: "processing" }` |
 | `GET /api/booth/uploads/{id}` | `X-Upload-Token` | `{ status: open|processing|done|failed, url?, photos?, videos?, error? }` |
+| `POST /api/booth/pair` (sans clé) | `{}` | `{ deviceCode, userCode, url, expiresIn, interval }` |
+| `POST /api/booth/pair/poll` (sans clé) | `{ deviceCode }` | `{ status: "pending" }` ou `{ status: "approved", key, booth }` (une fois) ; `410` expiré |
 
 Codes : 401 clé ou code refusé, 404 introuvable, 409 déjà terminé / morceaux manquants,
 410 expiré, 413 morceau trop gros, 422 ZIP refusé, 429 trop de requêtes. Les erreurs réseau,
