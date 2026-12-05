@@ -136,8 +136,9 @@ Windows or on real booth hardware.
 | Screen | Touch screen recommended; mouse and keyboard also work |
 | Computer | A modest mini-PC is enough (Intel Core i5 class, 8 GB of RAM) |
 
-DSLR and mirrorless cameras are not supported in the open-source build yet — see
-[Project status](#-project-status--roadmap).
+**Canon EOS** cameras over USB (tested with the EOS 2000D): live view, full-resolution
+photos, brightness, kept awake. BoothSoft loads Canon's own kit at run time; its two
+libraries are Canon's and are not shipped — see [`docs/CANON.md`](docs/CANON.md).
 
 ## 🏁 Quick start
 
@@ -233,9 +234,8 @@ BoothSoft is young (version 0.18). Before you rely on it for a real event:
 - [x] Languages: English (default) and French, following the computer's language
 - [ ] More languages: Spanish, Chinese
 - [ ] Automatic print-queue tracking (today a sent print stays “to check” until confirmed in maintenance)
-- [ ] DSLR / mirrorless support — relies on manufacturer SDKs that cannot be redistributed;
-      the code will expose an extension point so you can add it at home
-      ([`docs/EXTENSIONS.md`](docs/EXTENSIONS.md))
+- [x] Canon EOS cameras over USB ([`docs/CANON.md`](docs/CANON.md)); other makers through
+      the camera extension point ([`docs/EXTENSIONS.md`](docs/EXTENSIONS.md))
 
 The full, prioritised list is in the [roadmap](docs/ROADMAP.md).
 

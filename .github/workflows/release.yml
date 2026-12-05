@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: CPAL-1.0
+# Builds and publishes a BoothSoft release (docs/specs/UPDATES.md): the Windows build,
+# signed, on the GitHub release v<version of Cargo.toml>. Runs on every push to main
+# and by hand; does nothing when that release already has its files.
+#
+# One secret: BOOTHSOFT_SIGNING_KEY, the Ed25519 private key (PEM) matching
+# update::OFFICIAL_KEY. Canon's kit is never needed (loaded on the booth at run time)
+# and its DLLs are never put in a release.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  TARGET: x86_64-pc-windows-gnu
+  # Older booths look for this name (their build had its own ZIP): same file.
+  LEGACY_ASSET: boothsoft-canon-windows-x86_64.zip
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version and what is missing
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          assets=$(gh release view "v$version" --json assets -q '.assets[].name' 2>/dev/null || true)
+          if echo "$assets" | grep -qx 'boothsoft-windows-x86_64.zip.sig'; then
+            echo "Release v$version already complete"
+            echo "todo=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "todo=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Windows toolchain (MinGW, NASM for libjpeg-turbo)
+        if: steps.plan.outputs.todo == 'yes'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 nasm cmake zip
+          rustup target add "$TARGET"
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.plan.outputs.todo == 'yes'
+
+      - name: Windows build
+        if: steps.plan.outputs.todo == 'yes'
+        run: cargo build --release --locked --target "$TARGET" --bin boothsoft --bin boothsoft-guard --bin boothsoft-doctor
+
+      - name: ZIP
+        if: steps.plan.outputs.todo == 'yes'
+        run: |
+          mkdir -p dist
+          scripts/release/package-windows.sh "target/$TARGET/release" dist/boothsoft-windows-x86_64.zip
+          if unzip -l dist/*.zip | grep -qi '\.dll'; then echo "A DLL got into the ZIP" >&2; exit 1; fi
+          cp dist/boothsoft-windows-x86_64.zip "dist/$LEGACY_ASSET"
+
+      - name: Signatures
+        if: steps.plan.outputs.todo == 'yes'
+        env:
+          KEY: ${{ secrets.BOOTHSOFT_SIGNING_KEY }}
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/signing.pem"
+          printf '%s\n' "$KEY" > "$key"
+          for zip in dist/*.zip; do
+            openssl pkeyutl -sign -rawin -inkey "$key" -in "$zip" | od -An -v -tx1 | tr -d ' \n' > "$zip.sig"
+          done
+          rm -f "$key"
+          # Check against the public key built into BoothSoft before publishing anything.
+          official=$(grep -m1 'OFFICIAL_KEY' src/update.rs | sed 's/.*hex32("\([0-9a-f]*\)").*/\1/')
+          python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex("302a300506032b6570032100" + sys.argv[1]))' "$official" > "$RUNNER_TEMP/pub.der"
+          for zip in dist/*.zip; do
+            python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(open(sys.argv[1]).read().strip()))' "$zip.sig" > "$RUNNER_TEMP/sig.bin"
+            openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey "$RUNNER_TEMP/pub.der" -sigfile "$RUNNER_TEMP/sig.bin" -in "$zip"
+          done
+
+      - name: Publish
+        if: steps.plan.outputs.todo == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {on=1; next} on && /^## \[/ {exit} on' CHANGELOG.md > notes.md
+          if ! gh release view "v$VERSION" > /dev/null 2>&1; then
+            gh release create "v$VERSION" --target "$GITHUB_SHA" --title "BoothSoft $VERSION" --notes-file notes.md
+          fi
+          gh release upload "v$VERSION" --clobber dist/*.zip dist/*.sig
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION" >> "$GITHUB_STEP_SUMMARY"

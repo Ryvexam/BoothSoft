@@ -1,0 +1,37 @@
+# Canon EOS
+
+BoothSoft pilote les reflex et hybrides Canon EOS en USB par le kit officiel de Canon,
+l'**EOS Digital SDK (EDSDK)**, chargé au lancement. Testé avec l'EOS 2000D (Windows).
+Code : `src/canon/` (fil `bs-canon` : tous les appels au kit viennent du même fil, comme
+Canon l'exige).
+
+## Le kit n'est pas livré
+
+`EDSDK.dll` et `EdsImage.dll` appartiennent à Canon : ils ne sont ni dans le dépôt ni dans
+les versions publiées. L'exploitant les obtient par le programme développeur de Canon et
+les copie **une fois** à côté de `boothsoft.exe` (version 64 bits, dossier `Dll` du kit).
+Chemin différent : variable `BOOTHSOFT_EDSDK`. Sans eux, BoothSoft fonctionne avec les
+webcams et le journal dit `Canon: kit not found`. La mise à jour en un bouton ne touche
+jamais à ces fichiers.
+
+## Ce que fait BoothSoft
+
+- Live de l'appareil, photo en pleine résolution transférée à l'ordinateur (JPEG de
+  l'appareil gardé tel quel comme original). Taille : `BOOTHSOFT_CANON_SIZE` = `S1`
+  (défaut, 2976×1984), `M`, `L` ou `keep`.
+- Mise au point : faite une fois (pas d'autofocus à chaque photo) ; `BOOTHSOFT_CANON_AF=1`
+  pour l'autofocus.
+- **Luminosité** (Maintenance › Caméra, en tiers de diaphragme) :
+  - molette sur **P, Tv ou Av** : correction d'exposition ;
+  - molette sur **M** : BoothSoft règle lui-même ouverture maximale, ISO auto et vitesse
+    1/60 s décalée de la luminosité (+1 = 1/50 s, +3 = 1/30 s) ;
+  - mode automatique (scène, A+) : non réglable, la raison s'affiche.
+- **Veille** : l'appareil est maintenu éveillé toutes les 20 s, son arrêt automatique est
+  coupé quand le modèle le permet ; le live est coupé quand la borne dort.
+- Reconnexion automatique après une coupure (câble, batterie).
+
+## Réglages à faire une fois sur l'appareil
+
+Qualité **JPEG** (pas RAW), **arrêt automatique désactivé** (le plus sûr), Wi-Fi désactivé,
+rotation automatique désactivée, alimentation secteur conseillée, mise au point faite
+une fois (objectif sur MF).

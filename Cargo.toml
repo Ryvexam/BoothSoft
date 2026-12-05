@@ -28,6 +28,8 @@ cpal = "0.15"
 # with bundled root certificates (no system certificate store needed on the booth PC).
 ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }
 sha2 = "0.10"
+# Canon EOS kit, loaded at run time only when present (src/canon).
+libloading = "0.8"
 # Ed25519 check of the updates (already built for TLS: no extra code).
 ring = { version = "0.17", default-features = false }
 qrcode = { version = "0.14", default-features = false }
@@ -37,7 +39,7 @@ qrcode = { version = "0.14", default-features = false }
 nokhwa = { version = "0.10.11", default-features = false, features = ["input-native", "decoding"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Storage_Xps", "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_Foundation", "Win32_System_Registry"] }
+windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Storage_Xps", "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_Foundation", "Win32_System_Registry", "Win32_System_Com", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
 # Prefer runtime throughput over a few megabytes of executable size.

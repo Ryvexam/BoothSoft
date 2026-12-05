@@ -24,7 +24,6 @@ fn tune_allocator() {}
 
 /// What an operator's own build adds to the public application
 /// (`docs/EXTENSIONS.md`). The public executable passes the default: nothing.
-#[derive(Default)]
 pub struct Extensions {
     /// Extra camera sources (for example a reflex camera driven by its maker's kit),
     /// listed before the webcams. See [`crate::camera::CameraProvider`].
@@ -32,6 +31,14 @@ pub struct Extensions {
     /// Where « Mettre à jour » looks for this build's new versions
     /// (`docs/specs/UPDATES.md`). Default: the official releases.
     pub update: crate::update::Channel,
+}
+
+impl Default for Extensions {
+    /// The official build: Canon EOS cameras (when Canon's kit is installed next to the
+    /// executable, `docs/CANON.md`), then webcams; official releases for updates.
+    fn default() -> Self {
+        Self { cameras: vec![crate::canon::provider()], update: crate::update::Channel::default() }
+    }
 }
 
 /// Runs the kiosk: command line, storage, theme, window. Returns when it is closed.

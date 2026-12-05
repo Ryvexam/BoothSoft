@@ -55,11 +55,11 @@ données. Chemins absolus, `..` et liens refusés ; 200 Mo au plus.
 
 ## Publier une version (mainteneur)
 
-Automatique : une GitHub Action compile, signe et publie la release dès que le numéro de
-version du `Cargo.toml` n'a pas encore sa release (secrets : la clé privée de signature
-et un jeton qui peut écrire les releases). Une construction privée qui ajoute son ZIP
-(par exemple avec un fournisseur de caméra) fait tourner la même Action depuis son propre
-dépôt privé, qui récupère le dépôt public. Publication à la main, si besoin :
+Automatique : `.github/workflows/release.yml` compile, signe, vérifie la signature contre
+la clé compilée et publie la release dès qu'un push sur `main` porte un numéro de version
+du `Cargo.toml` qui n'a pas encore sa release. Un seul secret du dépôt :
+`BOOTHSOFT_SIGNING_KEY` (la clé privée Ed25519, PEM). Pour sortir une version : changer
+`version` et `CHANGELOG.md`, pousser. Publication à la main, si besoin :
 
 `scripts/release/publish.sh` : construit les ZIP Windows, les signe avec la clé privée
 (jamais dans le dépôt), crée la release `vX.Y.Z` et y dépose ZIP et signatures.

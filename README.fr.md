@@ -135,8 +135,10 @@ Avec une puce graphique, le rendu quitte le processeur. Ces chiffres n'ont **pas
 | Écran | Tactile recommandé ; souris et clavier acceptés |
 | Ordinateur | Un mini-PC modeste suffit (type Intel Core i5, 8 Go de mémoire) |
 
-Les reflex et hybrides ne sont pas encore pris en charge dans la version libre — voir
-[État du projet](#-état-du-projet-et-feuille-de-route).
+Appareils **Canon EOS** en USB (testé avec l'EOS 2000D) : live, photos en pleine
+résolution, luminosité, appareil maintenu éveillé. BoothSoft charge le kit de Canon au
+lancement ; ses deux bibliothèques appartiennent à Canon et ne sont pas livrées — voir
+[`docs/CANON.md`](docs/CANON.md).
 
 ## 🏁 Démarrage rapide
 
@@ -232,9 +234,8 @@ BoothSoft est jeune (version 0.18). Avant de compter dessus pour un vrai événe
 - [x] Langues : anglais (par défaut) et français, selon la langue de l'ordinateur
 - [ ] Autres langues : espagnol, chinois
 - [ ] Suivi automatique de la file d'impression (aujourd'hui un tirage envoyé reste « à vérifier » jusqu'à confirmation en maintenance)
-- [ ] Reflex et hybrides — dépend de kits de fabricants non redistribuables ; le code
-      offrira un point d'extension pour l'ajouter chez soi
-      ([`docs/EXTENSIONS.md`](docs/EXTENSIONS.md))
+- [x] Appareils Canon EOS en USB ([`docs/CANON.md`](docs/CANON.md)) ; autres marques par le
+      point d'extension des caméras ([`docs/EXTENSIONS.md`](docs/EXTENSIONS.md))
 
 La liste complète et classée est dans la [feuille de route](docs/ROADMAP.md).
 

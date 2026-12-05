@@ -357,6 +357,7 @@ dependencies = [
  "fast_image_resize",
  "image",
  "libc",
+ "libloading",
  "mozjpeg",
  "nokhwa",
  "qrcode",

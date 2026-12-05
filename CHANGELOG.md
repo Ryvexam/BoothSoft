@@ -2,8 +2,11 @@
 
 ## [0.18.1] - 2026-12-05
 
+### Added
+- Canon EOS cameras in the official build (`src/canon/`, `docs/CANON.md`): Canon's kit is loaded at run time when its two libraries sit next to the executable (they are never shipped); live view, full-resolution photos, brightness (exposure compensation in P/Tv/Av, shutter speed in M), kept awake, reconnection. Without the kit nothing changes.
+
 ### Changed
-- Releases are built, signed and published by GitHub Actions (`docs/specs/UPDATES.md`): the first version installed with the « Mettre à jour » button.
+- Releases are built, signed and published by GitHub Actions (`.github/workflows/release.yml`, `docs/specs/UPDATES.md`): the first version installed with the « Mettre à jour » button. The ZIP is also published under the name older Canon booths look for.
 
 ## [0.18.0] - 2026-12-05
 

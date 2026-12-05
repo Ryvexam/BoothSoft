@@ -28,12 +28,14 @@ maintenance) : les cadres par événement arrivent avec `docs/specs/EVENT_FRAMES
 | --- | --- |
 | Tout le code, les documents, les scripts | Le thème de la marque de chaque exploitant : logo, couleurs, illustrations |
 | **Un seul thème : « Party »** (`themes/default`), générique et festif | Les cadres, photos, réglages et plannings des clients |
-| Les cadres génériques de la bibliothèque | Le kit Canon EDSDK (licence Canon, non redistribuable) |
+| Les cadres génériques de la bibliothèque | Les bibliothèques du kit Canon EDSDK (`EDSDK.dll`, `EdsImage.dll` : licence Canon, jamais dans le dépôt ni dans une version publiée) |
 | Les polices sous licence libre (OFL) | Tout nom de client, toute photo d'invité |
 
-Le kit Canon et le thème de marque vivent dans un **dépôt privé qui dépend du dépôt
-public**, jamais l'inverse : pas d'option de compilation `canon`, pas de dépendance
-facultative, pas de nom de fabricant dans ce dépôt. Organisation : `docs/EXTENSIONS.md`.
+La prise en charge des **Canon EOS** est dans le dépôt public (`src/canon/`, décision du
+05/12/2026) : elle charge le kit de Canon au lancement et ne fait rien sans lui
+(`docs/CANON.md`). Le kit lui-même ne vient jamais dans le dépôt. Le thème d'une marque
+et toute autre caméra propre à un exploitant passent par le point d'extension
+(`docs/EXTENSIONS.md`).
 
 Refaire les captures et la démonstration du README : thème Party, caméra
 `BOOTHSOFT_SYNTHETIC_CAMERA=guests`, `scripts/perf/monitor.py` pour les clics et
@@ -52,7 +54,7 @@ Refaire les captures et la démonstration du README : thème Party, caméra
 
 | Composant | Référence |
 | --- | --- |
-| Appareil photo | Canon EOS 2000D, relié en USB (pas encore pris en charge : fiche A1 de la feuille de route) |
+| Appareil photo | Canon EOS 2000D, relié en USB (`src/canon/`, `docs/CANON.md`) |
 | Imprimante | DNP QW410 (sublimation thermique, 300 dpi), tirage 10×15 uniquement, une photo par tirage |
 | Écran | 15,6 pouces tactile, 16:9 (1920×1080 supposé), **aucun clavier ni souris** |
 | PC | Mini-PC Intel Core i5, 8 Go de RAM, SSD 256 Go, Windows |
@@ -157,6 +159,7 @@ Accès maintenance dans un scénario : 5 clics rapides en (50, 50) sur le live.
 | `src/kiosk/admin.rs` | Maintenance : code PIN, pages de réglages, thèmes, quota |
 | `src/kiosk/admin/keyboard.rs` | Clavier tactile de la maintenance (`docs/specs/TOUCH_KEYBOARD.md`) |
 | `src/camera.rs` | Fil caméra, sources (`FrameSource`), détection de mouvement et de présence |
+| `src/canon/` | Canon EOS par le kit EDSDK chargé au lancement (fil `bs-canon`) : live, photo, luminosité, veille |
 | `src/mjpeg.rs` | Décodage JPEG rapide (libjpeg-turbo), tolérant aux images corrompues |
 | `src/photo_worker.rs` | Fil photo : filtre, enregistrement, composition avec le cadre |
 | `src/compositor.rs` | Recadrage, redimensionnement (SIMD), pose du cadre PNG |
@@ -193,7 +196,7 @@ Détail des fils, des écrans et des données : `docs/ARCHITECTURE.md`.
   corrompue par déroulement de pile, rattrapé dans `mjpeg::decode`).
 - Les fichiers des thèmes livrés sont en lecture seule : un thème livré ne se modifie
   pas, il se duplique dans le dossier utilisateur.
-- EDSDK (Canon) impose que tous ses appels viennent du même fil : le fil `bs-camera`.
+- EDSDK (Canon) impose que tous ses appels viennent du même fil : le fil `bs-canon` (`src/canon/mod.rs`).
 - Le rendu logiciel coûte au nombre de pixels dessinés : évite les aplats plein écran
   superposés au live et les calques translucides redessinés à chaque image.
 
@@ -204,7 +207,8 @@ Détail des fils, des écrans et des données : `docs/ARCHITECTURE.md`.
 | `docs/ROADMAP.md` | Budgets, écart avec dslrBooth, tous les chantiers classés, tableau des pannes | Toujours, pour savoir quoi faire et dans quel ordre |
 | `docs/ARCHITECTURE.md` | Fils, écrans, formats de données, chaîne photo et impression | Avant toute modification |
 | `docs/GUEST_UI.md` | Parcours invité, règles de rendu, toutes les mesures | Avant de toucher à l'interface ou aux performances |
-| `docs/EXTENSIONS.md` | Comment le kit Canon et le thème de marque restent dans un dépôt privé | Chantier A1, et avant de toucher à `camera.rs` |
+| `docs/EXTENSIONS.md` | Point d'extension des caméras et du thème de marque (dépôt privé d'un exploitant) | Avant de toucher à `camera.rs` |
+| `docs/CANON.md` | Canon EOS : installation du kit, réglages de l'appareil, exposition, veille | Avant de toucher à `src/canon/` ou d'installer une borne Canon |
 | `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `NOTICE`, `LICENSE` | Vitrine et règles du projet open source | Avant toute publication |
 | `docs/specs/MAINTENANCE_PATTERNS.md` | Vocabulaire, fenêtre « Quitter sans enregistrer ? », historique à 3 versions, brouillons | Chantier M1, et avant tout travail dans la maintenance |
 | `docs/specs/EVENT_FRAMES.md` | Un cadre par événement : bibliothèque, choix, fabrication, migration | Chantier F1 |

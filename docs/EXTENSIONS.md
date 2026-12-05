@@ -2,6 +2,10 @@
 
 BoothSoft est libre, mais deux choses ne peuvent pas vivre dans un dépôt public :
 
+> **05/12/2026** : la prise en charge des Canon EOS est désormais dans le dépôt public
+> (`src/canon/`, `docs/CANON.md`) ; les exemples Canon ci-dessous montrent comment
+> l'extension a servi, et valent pour toute autre marque.
+
 1. **Les kits des fabricants d'appareils photo** (par exemple le Canon EOS Digital SDK) :
    leur licence interdit de les redistribuer.
 2. **La marque de l'exploitant** : son thème, son logo, ses cadres clients.
