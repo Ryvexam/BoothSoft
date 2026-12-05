@@ -100,7 +100,7 @@ impl Job {
 }
 
 impl Kiosk {
-    fn upload_key(&mut self) -> Option<String> {
+    pub(super) fn upload_key(&mut self) -> Option<String> {
         if self.upload.key.is_none() { self.upload.key = Some(upload::load_key(&self.storage.root)); }
         self.upload.key.clone().flatten()
     }

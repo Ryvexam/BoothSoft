@@ -1154,6 +1154,7 @@ impl Kiosk {
             ui.add_space(gap - 10.0);
         }
         ui.add_space(10.0);
+        self.card_self_checks(ui, pal);
         if printing && printer.is_none() && self.device_scan.is_none() {
             card(ui, pal, tr!(fr: "Aucune imprimante détectée", en: "No printer found"), tr!(fr: "Branchez et allumez l'imprimante, puis actualisez. Les invités verront « Imprimer » dès qu'elle est prête.", en: "Plug in and switch on the printer, then refresh. Guests will see “Print” as soon as it is ready."), |ui| {
                 if btn(ui, pal, tr!(fr: "Actualiser les appareils", en: "Refresh devices"), Btn::Primary).clicked() { self.refresh_devices(ui.ctx()); }
@@ -2048,6 +2049,65 @@ impl Kiosk {
 
 impl Kiosk {
     /// Free-space warning (ROADMAP B4): orange under 5 GB, red under 500 MB.
+    /// « Contrôles automatiques » : what the booth watches and repairs by itself, and how
+    /// each one is doing right now (green: fine, orange: something to look at).
+    fn card_self_checks(&mut self, ui: &mut egui::Ui, pal: &Pal) {
+        use crate::disk::{human, Space};
+        let settings = self.storage.settings.clone();
+        let mut checks: Vec<(bool, String, String)> = Vec::new();
+        let guarded = crate::watchdog::guarded();
+        checks.push((guarded, tr!(fr: "Gardien", en: "Guard").into(), if guarded {
+            tr!(fr: "Actif : relance BoothSoft en quelques secondes après un plantage ou un gel.", en: "On: restarts BoothSoft within seconds after a crash or freeze.").into()
+        } else { tr!(fr: "Inactif : BoothSoft a été lancé sans boothsoft-guard (rien ne le relancerait).", en: "Off: BoothSoft was started without boothsoft-guard (nothing would restart it).").into() }));
+        if !settings.demo_mode {
+            let camera_detail = if self.camera_lost {
+                tr!(fr: "Perdu : nouvelle tentative toutes les 5 s. Vérifiez qu'il est allumé et branché.", en: "Lost: retrying every 5 s. Check it is on and plugged in.").to_owned()
+            } else {
+                let power = match self.camera_info.power {
+                    camera::Power::Mains => tr!(fr: " · sur secteur", en: " · on mains").to_owned(),
+                    camera::Power::Battery(level) => tr!(fr: format!(" · batterie {level} %"), en: format!(" · battery {level}%")),
+                    camera::Power::Unknown => String::new(),
+                };
+                tr!(fr: format!("Connecté{power}. Reconnexion automatique, photo reprise si ratée, live figé relancé."), en: format!("Connected{power}. Automatic reconnection, missed photo retaken, frozen live view restarted."))
+            };
+            checks.push((!self.camera_lost && !matches!(self.camera_info.power, camera::Power::Battery(l) if l <= 20), tr!(fr: "Appareil photo", en: "Camera").into(), camera_detail));
+        }
+        if settings.print_enabled {
+            let detail = if self.effective_printer().is_none() { tr!(fr: "Aucune imprimante détectée.", en: "No printer found.").to_owned() } else {
+                tr!(fr: format!("{}. État lu en continu, tirages confirmés seuls, guidage animé si besoin.", self.printer_state_label()), en: format!("{}. State read continuously, prints confirmed by themselves, animated guide when needed.", self.printer_state_label()))
+            };
+            checks.push((self.effective_printer().is_some() && !self.printer_needs_care(), tr!(fr: "Imprimante", en: "Printer").into(), detail));
+        }
+        let space = self.check_disk();
+        let free = self.disk_free.map(human).unwrap_or_else(|| "?".into());
+        checks.push((space == Space::Ok, tr!(fr: "Mémoire", en: "Storage").into(), tr!(fr: format!("{free} libres. Alerte sous 5 Go, plus de nouvelle séance sous 500 Mo."), en: format!("{free} free. Warning under 5 GB, no new session under 500 MB."))));
+        let online = !settings.upload_url.trim().is_empty();
+        if online {
+            let key = self.upload_key().is_some();
+            checks.push((key, tr!(fr: "Site de l'exploitant", en: "Operator's website").into(), if key {
+                tr!(fr: format!("{} : borne connectée (Données & export › Tester).", settings.upload_url.trim()), en: format!("{}: booth connected (Data & export › Test).", settings.upload_url.trim()))
+            } else { tr!(fr: "Adresse réglée mais pas de clé : « Connecter avec un QR code » dans Données & export.", en: "Address set but no key: “Connect with a QR code” in Data & export.").into() }));
+        }
+        checks.push((true, tr!(fr: "Mises à jour", en: "Updates").into(), tr!(fr: format!("Version {}. Seulement signées ; retour automatique à l'ancienne si la nouvelle ne démarre pas.", env!("CARGO_PKG_VERSION")), en: format!("Version {}. Signed only; back to the old one by itself if the new one does not start.", env!("CARGO_PKG_VERSION")))));
+        checks.push((true, tr!(fr: "Écran", en: "Screen").into(), tr!(fr: "Plein écran vérifié toutes les 5 s ; veille de l'écran et notifications gérées par la borne.", en: "Full screen checked every 5 s; screen sleep and notifications handled by the booth.").into()));
+        let attention = checks.iter().filter(|c| !c.0).count();
+        let subtitle = if attention == 0 { tr!(fr: "Tout va bien. La borne surveille et répare seule ce qui suit.", en: "All good. The booth watches and repairs the following by itself.").to_owned() }
+            else { tr!(fr: format!("{attention} point(s) à regarder (en orange)."), en: format!("{attention} item(s) to look at (in orange).")) };
+        card(ui, pal, tr!(fr: "Contrôles automatiques", en: "Self-checks"), &subtitle, |ui| {
+            for (index, (ok, title, detail)) in checks.iter().enumerate() {
+                if index > 0 { divider(ui, pal); }
+                ui.horizontal(|ui| {
+                    let (dot, _) = ui.allocate_exact_size(Vec2::new(16.0, 24.0), Sense::hover());
+                    ui.painter().circle_filled(dot.center(), 6.0, if *ok { pal.ok } else { pal.warn });
+                    ui.vertical(|ui| {
+                        ui.label(strong(title, 16.0, pal.ink));
+                        ui.label(text(detail, 14.0, pal.muted));
+                    });
+                });
+            }
+        });
+    }
+
     fn disk_warning(&mut self, ui: &mut egui::Ui, pal: &Pal) {
         use crate::disk::{human, Space};
         let space = self.check_disk();

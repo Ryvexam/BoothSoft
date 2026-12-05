@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-05
+
+### Added
+- Maintenance overview › Self-checks: what the booth watches and repairs by itself (guard, camera, printer, storage, operator's website, updates, screen), each green or orange with the reason.
+
 ## [0.19.0] - 2026-12-05
 
 ### Added
