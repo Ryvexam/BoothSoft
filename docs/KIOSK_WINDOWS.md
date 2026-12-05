@@ -52,6 +52,13 @@ Set-ItemProperty $k Shell 'C:\BoothSoft\boothsoft-guard.exe --on-close explorer.
   plein écran (lancement comme shell, avant le bureau), BoothSoft la place lui-même sur
   tout l'écran (journal : `Full screen not applied`).
 
+**Passer sur le compte administrateur** (maintenance du PC) : Maintenance → « Fermer
+BoothSoft » → le bureau apparaît → menu Démarrer → icône du compte → *Changer
+d'utilisateur* (la session de la borne reste ouverte) ou *Se déconnecter*, puis choisir
+l'administrateur et son mot de passe. Avec un clavier : `Ctrl+Alt+Suppr` → *Changer
+d'utilisateur*. Un redémarrage du PC revient toujours sur la borne (ouverture
+automatique au démarrage seulement, pas après une déconnexion).
+
 Pour annuler : supprimer la valeur `Shell` de ce compte (depuis l'administrateur :
 charger `C:\Users\Borne\NTUSER.DAT` avec `reg load`).
 
