@@ -25,6 +25,11 @@ fn main() -> ExitCode {
                 serde_json::json!({"index":item.index,"name":item.name})
             }).collect::<Vec<_>>()).unwrap_or_default(),
             "printers": printers.as_ref().ok(),
+            "printer_states": printers.as_ref().map(|names| names.iter().map(|name| {
+                let health = boothsoft::printer_status::read(name);
+                serde_json::json!({"printer": name, "state": health.as_ref().map(|h| h.state.code()).unwrap_or_else(|e| format!("unreadable: {e}")),
+                    "jobs": health.map(|h| h.jobs.len()).unwrap_or(0)})
+            }).collect::<Vec<_>>()).unwrap_or_default(),
         });
         println!("{}", serde_json::to_string_pretty(&result).expect("serializable diagnostic"));
     } else {
@@ -38,7 +43,12 @@ fn main() -> ExitCode {
         match &printers {
             Ok(devices) => {
                 println!("Printers ({}):", devices.len());
-                for device in devices { println!("  {device}"); }
+                for device in devices {
+                    match boothsoft::printer_status::read(device) {
+                        Ok(health) => println!("  {device}  [{}; {} job(s) queued]", health.state.code(), health.jobs.len()),
+                        Err(error) => println!("  {device}  [state unreadable: {error}]"),
+                    }
+                }
             }
             Err(error) => eprintln!("Printer discovery failed: {error}"),
         }

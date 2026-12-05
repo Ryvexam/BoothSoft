@@ -33,6 +33,11 @@ pub struct Settings {
     pub touch_keyboard: u8,
     /// Countdown before each photo, in seconds (3..=10, default 7).
     pub countdown_seconds: u8,
+    /// Prints per roll of the printer's paper (and ribbon), 0 = not counted
+    /// (`docs/specs/PRINTER_STATUS.md`).
+    pub paper_roll_capacity: u16,
+    /// Printer drawn on the printer card's animation (`kiosk/printer_3d.rs`): "" generic.
+    pub printer_model: String,
     /// Inactivity before the attract screen ("veille") replaces the live view.
     pub sleep_minutes: u16,
     /// While asleep, wake up to the live view when someone walks up to the booth.
@@ -194,6 +199,8 @@ impl Default for Settings {
             brightness: 0,
             touch_keyboard: 0,
             countdown_seconds: 7,
+            paper_roll_capacity: 0,
+            printer_model: String::new(),
             sleep_minutes: 5,
             wake_on_motion: true,
             max_copies: 10,

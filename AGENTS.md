@@ -166,6 +166,7 @@ Accès maintenance dans un scénario : 5 clics rapides en (50, 50) sur le live.
 | `src/effects.rs` | Les 6 filtres (matrices couleur) |
 | `src/printer.rs` | Fil d'impression, imprimante par défaut, envoi au système |
 | `src/print_jobs.rs`, `src/print_quota.rs` | Journal des tirages, quota par événement |
+| `src/printer_status.rs`, `src/paper.rs`, `src/kiosk/printing.rs`, `src/kiosk/printer_3d.rs` | État de l'imprimante lu dans la file du système, tirages confirmés seuls, papier restant, carte de guidage avec imprimante 3D animée (`docs/specs/PRINTER_STATUS.md`) |
 | `src/storage.rs` | Dossier de données, séances, photos par événement |
 | `src/model.rs` | Réglages (`Settings`), planning (`EventSlot`), écrans (`Screen`) |
 | `src/theme.rs`, `src/theme_config.rs`, `src/theme_import.rs` | Thème actif, format et validation, import ZIP |
@@ -216,6 +217,7 @@ Détail des fils, des écrans et des données : `docs/ARCHITECTURE.md`.
 | `docs/specs/GUEST_BOOK.md` | Livre d'or vidéo (à débloquer) : test du micro, message vidéo avec le son, AVI MJPEG sans encodage | Chantier G1 |
 | `docs/specs/LANGUAGES.md` | Système de langues : anglais par défaut, français, espagnol, chinois | Chantier L1, et avant d'écrire un nouveau texte d'interface |
 | `docs/specs/GALLERY_UPLOAD.md` | Envoi des photos au site de l'exploitant : limites, sécurité, protocole HTTP | Avant de toucher au réseau ou à l'export |
+| `docs/specs/PRINTER_STATUS.md` | Imprimante auto-gérée : états lus, réactions, papier, animation 3D par modèle | Avant de toucher à l'impression |
 | `docs/specs/UPDATES.md` | Mise à jour en un bouton : canal, signature, contenu des ZIP, retour arrière, publication | Avant de toucher à `update.rs` ou de publier une version |
 | `docs/KIOSK_WINDOWS.md` | Installer une borne Windows en mode kiosque : compte dédié, gardien, fermeture depuis la maintenance | Avant d'installer une borne |
 | `docs/specs/TOUCH_KEYBOARD.md` | Clavier tactile de la maintenance | Chantier K1 (prérequis de la saisie de texte sur la borne) |

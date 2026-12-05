@@ -120,8 +120,8 @@ impl PrintJobs {
         // A crash between ledger persistence and job-state persistence must not
         // increment the completed count a second time during reconciliation.
         if !ledger.confirmed_job_ids.contains(job_id) {
-            let quota = ledger.events.get_mut(&job.reservation_id)
-                .ok_or_else(|| io::Error::other("reservation missing"))?;
+            // An event without a quota (unlimited prints) still counts what it printed.
+            let quota = ledger.events.entry(job.reservation_id.clone()).or_default();
             quota.completed = quota.completed.saturating_add(1);
             ledger.confirmed_job_ids.insert(job_id.to_owned());
             if let Err(error) = ledger.save(ledger_path) {

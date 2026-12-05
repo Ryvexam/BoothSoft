@@ -241,6 +241,12 @@ dans les trois cas la borne revient au live sans aucun toucher.
 
 ### Z3 — Impression auto-gérée (P0, L) — complète B3
 
+> **Statut (05/12/2026) : en grande partie fait** (`docs/specs/PRINTER_STATUS.md`) : état lu
+> dans la file du système, tirages confirmés seuls, mode « tirages en attente », carte de
+> guidage avec imprimante 3D animée, compteur de papier. Restent : reprise d'une file en
+> pause (droits administrateur), renvoi d'un tirage bloqué, adoption d'une imprimante
+> du même modèle sur un autre port.
+
 **À faire.**
 - Suivi de la file du système (fiche B3) : plus aucune confirmation manuelle.
 - États gérés seuls : file en pause → reprise ; tirage bloqué 90 s → annulé et renvoyé

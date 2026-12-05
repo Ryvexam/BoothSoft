@@ -16,6 +16,8 @@ mod admin;
 mod burst;
 mod guestbook;
 mod live_gl;
+mod printing;
+mod printer_3d;
 mod ui;
 
 use ui::{Icon, Kind, Palette};
@@ -139,6 +141,8 @@ pub struct Kiosk {
     camera: CameraWorker,
     processor: PhotoWorker,
     printer: PrinterWorker,
+    /// Printer state from the system queue, paper left (`printing.rs`).
+    printing: printing::Printing,
     device_scan: Option<std::sync::mpsc::Receiver<devices::DeviceInventory>>,
     cameras: Vec<camera::CameraDevice>,
     printers: Vec<String>,
@@ -273,6 +277,7 @@ impl Kiosk {
         let processor = PhotoWorker::start(Arc::new(move || wake_processor.request_repaint_after(WAKE)));
         let wake_printer = cc.egui_ctx.clone();
         let printer = PrinterWorker::start(Arc::new(move || wake_printer.request_repaint_after(WAKE)));
+        let storage_root_for_printing = storage.root.clone();
         let status = startup_warning.unwrap_or_else(|| format!("Data: {}", storage.root.display()));
         let theme_choice = theme::active().map_or_else(|| "default".to_owned(), |theme| theme.id.clone());
         ui::install_fonts(&cc.egui_ctx);
@@ -286,7 +291,7 @@ impl Kiosk {
             theme_thumbs: None, admin_section: admin::AdminSection::default(), pending_leave: None, pending_event_delete: None, admin_saved: None,
             themes_loaded: false, theme_status: String::new(), theme_import_rx: None,
             print_ledger, quota_draft_event: String::new(), quota_draft: 0,
-            print_jobs, camera, processor, printer,
+            print_jobs, camera, processor, printer, printing: printing::Printing::new(&cc.egui_ctx, &storage_root_for_printing),
             device_scan: None, cameras: Vec::new(), printers: Vec::new(),
             devices_scanned: false, device_status: String::new(),
             screen: Screen::Ready, status, session: None,
@@ -591,6 +596,7 @@ impl Kiosk {
         while let Ok(event) = self.printer.events.try_recv() {
             match event {
                 PrintEvent::Submitted { job_id, spooler_id } => {
+                    self.printing.job_submitted(&job_id);
                     match self.print_jobs.mark_submitted(&job_id, spooler_id,
                         &self.storage.root.join("print-jobs.json")) {
                         Ok(()) => self.status = "Job accepted by printer spooler; awaiting confirmation".into(),
@@ -1578,8 +1584,11 @@ impl Kiosk {
         let labels = theme::active().map(|t| t.config.ui.clone());
         let message_for = self.thanks_message.clone();
         let title = if message_for.is_some() { tr!(fr: "Merci pour votre message !", en: "Thank you for your message!") } else { labels.as_ref().map_or(tr!(fr: "Merci !", en: "Thank you!"), |l| l.thanks_title()) };
+        let printer_stopped = self.printer_card().is_some_and(|card| card.stopped);
         let printing_text = match self.thanks_copies {
             0 => String::new(),
+            1 if printer_stopped => tr!(fr: "Votre photo sortira dès que l’imprimante sera prête.", en: "Your photo will come out as soon as the printer is ready.").to_owned(),
+            n if printer_stopped => tr!(fr: format!("Vos {n} exemplaires sortiront dès que l’imprimante sera prête."), en: format!("Your {n} copies will come out as soon as the printer is ready.")),
             1 => tr!(fr: "Votre photo s’imprime, récupérez-la dans quelques secondes.", en: "Your photo is printing, pick it up in a few seconds.").to_owned(),
             n => tr!(fr: format!("Vos {n} exemplaires s’impriment, récupérez-les dans quelques secondes."), en: format!("Your {n} copies are printing, pick them up in a few seconds.")),
         };
@@ -1728,6 +1737,13 @@ impl eframe::App for Kiosk {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         log_frame_rate(ctx);
         self.enforce_fullscreen(ctx);
+        if self.printing.watching.is_none() && self.system_printer.is_none() && self.storage.settings.print_enabled
+            && self.storage.settings.printer_name.trim().is_empty() && !self.printing.resolved {
+            // Once: the system's default printer, so it can be watched from the start.
+            self.printing.resolved = true;
+            let _ = self.resolve_printer();
+        }
+        self.printer_tick();
         if !self.update_confirmed && self.started_at.elapsed() > Duration::from_secs(180) {
             // Three healthy minutes: a new version is kept, its old files are removed.
             self.update_confirmed = true;
@@ -1812,6 +1828,7 @@ impl eframe::App for Kiosk {
             let painter = ui.painter().clone();
             self.paint_flash(ctx, ui.max_rect(), &painter);
             self.paint_notice(ui);
+            self.paint_printer_card(ui);
         });
         // Licence attribution (CPAL-1.0 Exhibit B): at launch and on the sleep screen.
         let since_start = self.started_at.elapsed();

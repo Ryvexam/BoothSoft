@@ -33,6 +33,8 @@ pub mod photo_worker;
 pub mod print_jobs;
 pub mod print_quota;
 pub mod printer;
+pub mod printer_status;
+pub mod paper;
 pub mod storage;
 pub mod theme;
 pub mod theme_config;

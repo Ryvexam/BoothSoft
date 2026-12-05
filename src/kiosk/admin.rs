@@ -1114,8 +1114,8 @@ impl Kiosk {
         let tiles: [(&str, String, String, bool, AdminSection); 6] = [
             (tr!(fr: "Caméra", en: "Camera"), self.camera_label(), tr!(fr: format!("Live {} images/s", self.storage.settings.live_fps), en: format!("Live {} fps", self.storage.settings.live_fps)), camera_ok, AdminSection::Camera),
             (tr!(fr: "Imprimante", en: "Printer"), if !printing { tr!(fr: "Impression désactivée", en: "Printing off").into() } else { printer.clone().unwrap_or_else(|| tr!(fr: "Aucune détectée", en: "None found").into()) },
-                if self.storage.settings.printer_name.is_empty() { tr!(fr: "Imprimante par défaut du système", en: "System default printer").into() } else { tr!(fr: "Choisie manuellement", en: "Chosen manually").into() },
-                !printing || printer.is_some(), AdminSection::Printing),
+                if !printing || printer.is_none() { String::new() } else { self.printer_state_label() },
+                !printing || (printer.is_some() && !self.printer_needs_care()), AdminSection::Printing),
             (tr!(fr: "Tirages restants", en: "Prints left"), match left { Some((l, m)) => format!("{l} / {m}"), None => tr!(fr: "Illimités", en: "Unlimited").into() },
                 tr!(fr: format!("{} en attente", self.print_jobs.outstanding(&self.current_event().name)), en: format!("{} pending", self.print_jobs.outstanding(&self.current_event().name))),
                 left.is_none_or(|(l, m)| l * 10 >= m), AdminSection::Printing),
@@ -1296,6 +1296,50 @@ impl Kiosk {
             self.quota_draft_event.clone_from(&event);
         }
         let quota = self.print_ledger.events.get(&event).cloned().unwrap_or_default();
+        if self.storage.settings.print_enabled {
+            card(ui, pal, tr!(fr: "État de l'imprimante et papier", en: "Printer state and paper"), tr!(fr: "Lu en continu dans la file d'impression de l'ordinateur. Les tirages sortis sont confirmés tout seuls.", en: "Read continuously from the computer's print queue. Prints that came out are confirmed by themselves."), |ui| {
+                row(ui, pal, tr!(fr: "État", en: "State"), &self.printer_state_label(), |_| {});
+                divider(ui, pal);
+                // Model drawn on the guests' printer card when paper, ribbon or a door needs a hand.
+                let mut model = super::printer_3d::MODELS.iter().position(|(id, _)| *id == self.storage.settings.printer_model).unwrap_or(0) as u8;
+                let names: Vec<(u8, &str)> = super::printer_3d::MODELS.iter().enumerate()
+                    .map(|(i, (_, name))| (i as u8, if name.is_empty() { tr!(fr: "Générique", en: "Generic") } else { *name })).collect();
+                row(ui, pal, tr!(fr: "Modèle d'imprimante", en: "Printer model"), tr!(fr: "Dessiné en 3D sur l'alerte des invités : capot, ruban, bac, rouleau.", en: "Drawn in 3D on the guests' alert: door, ribbon, box, roll."), |ui| {
+                    segmented_wide(ui, pal, &mut model, &names);
+                    if btn(ui, pal, tr!(fr: "Voir l'animation", en: "Show the animation"), Btn::Secondary).clicked() { self.printing.preview = Some(Instant::now()); }
+                });
+                self.storage.settings.printer_model = super::printer_3d::MODELS[usize::from(model).min(super::printer_3d::MODELS.len() - 1)].0.to_owned();
+                if let Some(since) = self.printing.preview {
+                    let guide = super::printer_3d::Guide::Media;
+                    let t = since.elapsed().as_secs_f32();
+                    if t > super::printer_3d::loop_seconds(guide) { self.printing.preview = None; } else {
+                        let (stage, _) = ui.allocate_exact_size(Vec2::new(ui.available_width().min(520.0), 300.0), Sense::hover());
+                        ui.painter().rect_filled(stage, CornerRadius::same(12), Color32::from_white_alpha(235));
+                        super::printer_3d::paint(ui.painter(), stage, &self.storage.settings.printer_model, guide, t, pal.accent);
+                        ui.label(strong(super::printer_3d::steps(guide)[super::printer_3d::step_at(guide, t)], 15.0, pal.ink));
+                        ui.ctx().request_repaint_after(Duration::from_millis(66));
+                    }
+                }
+                divider(ui, pal);
+                row(ui, pal, tr!(fr: "Tirages par rouleau", en: "Prints per roll"), tr!(fr: "Écrit sur la boîte du papier (rouleau et ruban vont ensemble). 0 = non compté.", en: "Written on the paper box (roll and ribbon go together). 0 = not counted."), |ui| {
+                    step_u16(ui, pal, &mut self.storage.settings.paper_roll_capacity, (0, 1000), 10, |v| if v == 0 { tr!(fr: "Non compté", en: "Not counted").into() } else { format!("{v}") });
+                });
+                if self.storage.settings.paper_roll_capacity > 0 {
+                    divider(ui, pal);
+                    let since = if self.printing.paper.changed.is_empty() { String::new() } else { tr!(fr: format!("Changé le {}. ", self.printing.paper.changed), en: format!("Changed on {}. ", self.printing.paper.changed)) };
+                    let hint = tr!(fr: format!("{since}Remis à zéro tout seul quand l'imprimante repart après « plus de papier »."), en: format!("{since}Reset by itself when the printer works again after “out of paper”."));
+                    row(ui, pal, &tr!(fr: format!("Papier restant : environ {}", self.paper_left().unwrap_or(0)), en: format!("Paper left: about {}", self.paper_left().unwrap_or(0))), &hint, |ui| {
+                        if btn(ui, pal, tr!(fr: "Rouleau changé", en: "Roll changed"), Btn::Secondary).clicked() {
+                            self.printing.paper.roll_changed();
+                            self.status = match self.printing.paper.save(&self.storage.root) {
+                                Ok(()) => { crate::log::info("Paper: roll changed in maintenance"); tr!(fr: "Compteur de papier remis à zéro", en: "Paper counter reset").into() }
+                                Err(error) => tr!(fr: format!("Compteur non enregistré : {error}"), en: format!("Counter not saved: {error}")),
+                            };
+                        }
+                    });
+                }
+            });
+        }
         card(ui, pal, &tr!(fr: format!("Tirages · {event}"), en: format!("Prints · {event}")), tr!(fr: "Le nombre de tirages prévus au contrat pour l'événement en cours. 0 = illimité.", en: "Prints included in the contract for the current event. 0 = unlimited."), |ui| {
             row(ui, pal, tr!(fr: "Tirages prévus", en: "Planned prints"), "", |ui| {
                 step_u32(ui, pal, &mut self.quota_draft, (0, 100_000), 10, |v| if v == 0 { tr!(fr: "Illimité", en: "Unlimited").into() } else { v.to_string() });

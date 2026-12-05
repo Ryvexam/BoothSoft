@@ -1,6 +1,9 @@
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-05
+
 ### Added
+- Printer looks after itself (`docs/specs/PRINTER_STATUS.md`, roadmap Z3/Z4): its state is read from the system print queue every 4 s (paper or ribbon out, jam, door or trash box open, offline, paused, driver's own words); printed jobs are confirmed by themselves; while it is blocked, photos go on and prints wait in the queue. A card on the guest screens says what to do, with an animated 3D printer showing the gesture (top door, ribbon, trash box, roll) for the chosen model (generic or DNP QW410). Paper left is counted from the roll capacity (orange card at 10 prints), reset by itself after a paper-out. `boothsoft-doctor` shows each printer's state. `BOOTHSOFT_PRINTER_STATE` forces the card for demonstrations.
 - Camera self-repair (roadmap Z2): a missed photo is taken again once, then the live image becomes the photo instead of an error screen; a live view frozen on the very same detailed picture for 10 s is reconnected (uniform black frames, such as a lens cap, are not counted).
 
 ## [0.18.4] - 2026-12-05
