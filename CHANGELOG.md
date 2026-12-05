@@ -1,6 +1,12 @@
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-05
+
 ### Added
+- One-button updates (`docs/specs/UPDATES.md`): Maintenance › Overview › "Update" looks for the latest GitHub release, downloads this build's ZIP, checks its Ed25519 signature against the key built into the program, replaces the program files (old ones kept as `*.old`) and restarts. A new version that does not survive three starts is rolled back by itself; after 3 healthy minutes it is kept. Never automatic. Private builds choose their own ZIP through `Extensions::update`. New dependency: `ring` (already used for TLS).
+- Photo brightness (Maintenance › Camera), in thirds of a stop, for cameras that meter by themselves (`FrameSource::set_brightness`); the reason is shown when it cannot apply.
+- `boothsoft-guard --on-close PROGRAM`: after a wanted close ("Close BoothSoft" in maintenance) the guard starts that program (e.g. `explorer.exe` on a kiosk account) instead of leaving a black screen, and does not restart BoothSoft.
+- `docs/KIOSK_WINDOWS.md`: installing a Windows booth as a kiosk (dedicated account, guard as shell, recommended policies).
 - Camera extension point (`docs/EXTENSIONS.md`, roadmap A1.0): the application lives in the library (`boothsoft::app::run(Extensions)`), and an operator's own build can add camera providers (`camera::CameraProvider`). A source can now take the photo itself and return the device's own JPEG file, rest while the booth sleeps, be kept awake, and report model, power and photo size (shown in Maintenance › Camera). The public executable is unchanged (webcams).
 - A camera's own JPEG file is kept byte for byte as the original (no second compression) and decoded only at the size the print needs (1/2, 1/4 or 1/8 for large files); a file cut short is refused instead of printed half grey.
 - Online photo sending (optional, off by default; `docs/specs/GALLERY_UPLOAD.md`): Data & export › "Send online" sends an event's ZIP to the operator's own website, which publishes a private gallery. Website address and booth key in maintenance (key kept in its own file, never shown again), connection test, owner's 6-digit two-factor code on a touch keypad, booking check before sending, pieces retried after network cuts, gallery link and QR code at the end. Only network exit of BoothSoft, always started by hand. New dependencies: `ureq` (rustls), `sha2`, `qrcode`.
@@ -10,7 +16,7 @@
 - Guest book switch on its own maintenance page; version shown next to "Maintenance".
 
 ### Fixed
-- Windows: a booth started in the background (session start, guard, scheduled task) stayed at its default window size with the taskbar visible, because Windows ignores a full-screen request made before the window has the focus. BoothSoft now checks after start-up that its window covers the monitor and asks again if not.
+- Windows: a booth started in the background (session start, guard, scheduled task) stayed at its default window size with the taskbar visible, because Windows ignores a full-screen request made before the window has the focus. BoothSoft now checks after start-up that its window covers the monitor, asks again, then falls back to a borderless window over the whole monitor.
 
 ### Changed
 - Photos are encoded by libjpeg-turbo instead of the pure Rust encoder, same quality factor and full chroma (4:4:4): encoding is about 5 times faster, and a photo with its frame takes 68 ms of processing instead of 248 ms (720p capture; PSNR 40.85 dB vs 40.82 dB before).

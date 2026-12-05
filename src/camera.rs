@@ -126,6 +126,8 @@ pub enum CameraCommand {
     SetPreviewEnabled(bool),
     /// Live-view frames per second (clamped to 10..=30).
     SetFrameRate(u8),
+    /// Photo brightness in thirds of a stop; applied now and at every (re)connection.
+    SetBrightness(i8),
     /// Sleep (attract screen): decode 4 frames/s, display nothing, and report
     /// `CameraEvent::Motion` when someone walks up to the booth.
     SetSleep(bool),
@@ -148,6 +150,8 @@ pub enum CameraEvent {
     Captured(Captured),
     /// Model, power and photo size of the connected device (after a connection, and when they change).
     Info(SourceStatus),
+    /// Result of the last brightness request (`Err`: why the camera cannot apply it).
+    Brightness(Result<(), String>),
     /// Someone is in front of the camera: wakes the booth from sleep, and keeps
     /// it awake while guests move around without touching the screen.
     Motion,
@@ -270,6 +274,11 @@ pub trait FrameSource {
     /// Postpone the device's own power saving, refresh [`status`](Self::status).
     fn keep_alive(&mut self) {}
     fn status(&self) -> SourceStatus { SourceStatus::default() }
+    /// Brightness of the photos, in thirds of a stop from the camera's own metering
+    /// (-9..=9). `Err` says why it cannot be applied (shown in maintenance).
+    fn set_brightness(&mut self, thirds: i8) -> Result<(), String> {
+        if thirds == 0 { Ok(()) } else { Err("not adjustable on this camera".into()) }
+    }
 }
 
 /// JPEG for the recorder: the source's own bytes, or the decoded RGBA frame
@@ -663,6 +672,7 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
     let mut idle_at: Option<Instant> = None;
     let mut keep_alive_at: Option<Instant> = None;
     let mut info = SourceStatus::default();
+    let mut brightness = 0i8;
     // Small grey image for presence detection while asleep (reused).
     let mut luma = Vec::new();
     loop {
@@ -711,6 +721,9 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
                     publish_status(&events, CameraEvent::Status(status), &wake);
                     publish_status(&events, CameraEvent::Connected, &wake);
                     publish_status(&events, CameraEvent::Info(info.clone()), &wake);
+                    if let Some(device) = camera.as_mut() {
+                        publish_status(&events, CameraEvent::Brightness(device.set_brightness(brightness)), &wake);
+                    }
                 }
                 Err(error) => {
                     // Only the first failure is reported; later attempts stay silent (no UI wake-up).
@@ -752,6 +765,12 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
                     // Asleep: a source that can rest does it now (the booth then wakes by touch).
                     if enabled { if !resting { resting = device.set_idle(true); } idle_at = None; }
                     else if !resting { idle_at = Some(Instant::now() + IDLE_AFTER); }
+                }
+            }
+            Ok(CameraCommand::SetBrightness(thirds)) => {
+                brightness = thirds.clamp(-9, 9);
+                if let Some(device) = camera.as_mut() {
+                    publish_status(&events, CameraEvent::Brightness(device.set_brightness(brightness)), &wake);
                 }
             }
             Ok(CameraCommand::SetFrameRate(fps)) => {

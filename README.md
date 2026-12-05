@@ -9,7 +9,7 @@ No cloud, no subscription, no operator — on a modest mini-PC.
 
 <a href="LICENSE"><img alt="License: CPAL-1.0" src="https://img.shields.io/badge/license-CPAL%201.0-2563eb?style=for-the-badge"></a> <img alt="Written in Rust" src="https://img.shields.io/badge/100%25-Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white"> <img alt="Offline first" src="https://img.shields.io/badge/works-offline-16a34a?style=for-the-badge"> <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-f0477d?style=for-the-badge"></a>
 
-<img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?logo=windows&logoColor=white"> <img alt="macOS" src="https://img.shields.io/badge/macOS-supported-111111?logo=apple&logoColor=white"> <img alt="Linux" src="https://img.shields.io/badge/Linux-X11%20%7C%20Wayland-f5b301?logo=linux&logoColor=black"> <img alt="Version" src="https://img.shields.io/badge/version-0.17%20(early)-8b5cf6"> <img alt="Attribution required" src="https://img.shields.io/badge/attribution-required-f59e0b">
+<img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?logo=windows&logoColor=white"> <img alt="macOS" src="https://img.shields.io/badge/macOS-supported-111111?logo=apple&logoColor=white"> <img alt="Linux" src="https://img.shields.io/badge/Linux-X11%20%7C%20Wayland-f5b301?logo=linux&logoColor=black"> <img alt="Version" src="https://img.shields.io/badge/version-0.18%20(early)-8b5cf6"> <img alt="Attribution required" src="https://img.shields.io/badge/attribution-required-f59e0b">
 
 <img alt="Idle CPU" src="https://img.shields.io/badge/idle%20CPU-0%20%25-16a34a"> <img alt="Memory" src="https://img.shields.io/badge/memory-~130%20MB-16a34a"> <img alt="Binary size" src="https://img.shields.io/badge/binary-~12%20MB-16a34a"> <img alt="Live view" src="https://img.shields.io/badge/live%20view-30%20fps-0ea5e9"> <img alt="Telemetry" src="https://img.shields.io/badge/telemetry-none-64748b"> <img alt="Network" src="https://img.shields.io/badge/network-opt--in%20upload%20only-64748b">
 
@@ -183,6 +183,10 @@ Tap the **top-left corner of the live view 5 times quickly** (or press `Ctrl+Shi
 On first access you choose a 6-digit code. From there you set the event schedule, the
 printer, the number of prints, the camera, the theme and start-up behaviour.
 
+**Updating** is one button in the maintenance overview: the booth downloads the new
+signed version, installs it and restarts ([`docs/specs/UPDATES.md`](docs/specs/UPDATES.md)).
+Setting up a dedicated Windows kiosk: [`docs/KIOSK_WINDOWS.md`](docs/KIOSK_WINDOWS.md).
+
 ## 🎨 Themes
 
 A theme is a folder: a `config.toml` (name, six colours, wording) and PNG images (logo,
@@ -208,7 +212,7 @@ BoothSoft/
 
 ## 🧭 Project status & roadmap
 
-BoothSoft is young (version 0.16). Before you rely on it for a real event:
+BoothSoft is young (version 0.18). Before you rely on it for a real event:
 
 > [!WARNING]
 > **Windows** is the main target, but development and measurements happen on macOS and

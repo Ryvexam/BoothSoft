@@ -8,7 +8,10 @@
 //!   for 30 s (frozen UI) — see `boothsoft::watchdog`;
 //! * after 3 failures within 5 minutes, restarts it in safe mode
 //!   (bundled theme, CPU live view) until it has run 10 minutes;
-//! * exits when BoothSoft exits normally (« Fermer BoothSoft »).
+//! * exits when BoothSoft exits normally (« Fermer BoothSoft »), after starting
+//!   the `--on-close PROGRAM` given, if any. When the guard is the session's
+//!   shell (kiosk account), `--on-close explorer.exe` hands the operator a
+//!   Windows desktop instead of a black screen.
 //!
 //! Costs nothing while the application is healthy: it sleeps on a channel.
 use boothsoft::{log, model::data_root, watchdog};
@@ -32,12 +35,18 @@ fn app_path() -> PathBuf {
     exe.with_file_name(format!("boothsoft{}", std::env::consts::EXE_SUFFIX))
 }
 
-/// Arguments for the application: everything except the guard's own `--app PATH`.
+/// Program to start when BoothSoft is closed on purpose (`--on-close PROGRAM`).
+fn on_close() -> Option<String> {
+    let args: Vec<String> = std::env::args().collect();
+    args.iter().position(|a| a == "--on-close").and_then(|i| args.get(i + 1).cloned())
+}
+
+/// Arguments for the application: everything except the guard's own options.
 fn app_args() -> Vec<String> {
     let mut out = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
-        if arg == "--app" { args.next(); } else if arg != watchdog::SAFE_MODE_FLAG { out.push(arg); }
+        if arg == "--app" || arg == "--on-close" { args.next(); } else if arg != watchdog::SAFE_MODE_FLAG { out.push(arg); }
     }
     out
 }
@@ -103,6 +112,12 @@ fn main() {
         match code {
             Some(0) if !stalled => {
                 log::info("Guard: BoothSoft closed normally, guard stops");
+                if let Some(program) = on_close() {
+                    match Command::new(&program).spawn() {
+                        Ok(_) => log::info(format!("Guard: started {program}")),
+                        Err(error) => log::info(format!("Guard: cannot start {program}: {error}")),
+                    }
+                }
                 return;
             }
             Some(watchdog::EXIT_RESTART) if !stalled => {

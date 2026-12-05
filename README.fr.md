@@ -9,7 +9,7 @@ Sans cloud, sans abonnement, sans opérateur — sur un petit mini-PC.
 
 <a href="LICENSE"><img alt="License: CPAL-1.0" src="https://img.shields.io/badge/licence-CPAL%201.0-2563eb?style=for-the-badge"></a> <img alt="Written in Rust" src="https://img.shields.io/badge/100%25-Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white"> <img alt="Offline first" src="https://img.shields.io/badge/works-offline-16a34a?style=for-the-badge"> <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-f0477d?style=for-the-badge"></a>
 
-<img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?logo=windows&logoColor=white"> <img alt="macOS" src="https://img.shields.io/badge/macOS-supported-111111?logo=apple&logoColor=white"> <img alt="Linux" src="https://img.shields.io/badge/Linux-X11%20%7C%20Wayland-f5b301?logo=linux&logoColor=black"> <img alt="Version" src="https://img.shields.io/badge/version-0.17%20(early)-8b5cf6"> <img alt="Attribution required" src="https://img.shields.io/badge/attribution-required-f59e0b">
+<img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?logo=windows&logoColor=white"> <img alt="macOS" src="https://img.shields.io/badge/macOS-supported-111111?logo=apple&logoColor=white"> <img alt="Linux" src="https://img.shields.io/badge/Linux-X11%20%7C%20Wayland-f5b301?logo=linux&logoColor=black"> <img alt="Version" src="https://img.shields.io/badge/version-0.18%20(early)-8b5cf6"> <img alt="Attribution required" src="https://img.shields.io/badge/attribution-required-f59e0b">
 
 <img alt="Idle CPU" src="https://img.shields.io/badge/idle%20CPU-0%20%25-16a34a"> <img alt="Memory" src="https://img.shields.io/badge/memory-~130%20MB-16a34a"> <img alt="Binary size" src="https://img.shields.io/badge/binary-~12%20MB-16a34a"> <img alt="Live view" src="https://img.shields.io/badge/live%20view-30%20fps-0ea5e9"> <img alt="Telemetry" src="https://img.shields.io/badge/telemetry-none-64748b"> <img alt="Network" src="https://img.shields.io/badge/network-opt--in%20upload%20only-64748b">
 
@@ -182,6 +182,10 @@ Touchez **5 fois rapidement le coin supérieur gauche du live** (ou `Ctrl+Maj+D`
 Au premier accès, vous choisissez un code à 6 chiffres. Vous y réglez le planning des
 événements, l'imprimante, le nombre de tirages, la caméra, le thème et le démarrage.
 
+La **mise à jour** tient en un bouton dans la vue d'ensemble de la maintenance : la borne
+télécharge la nouvelle version signée, l'installe et redémarre ([`docs/specs/UPDATES.md`](docs/specs/UPDATES.md)).
+Installer une borne Windows en mode kiosque : [`docs/KIOSK_WINDOWS.md`](docs/KIOSK_WINDOWS.md).
+
 ## 🎨 Thèmes
 
 Un thème est un dossier : un `config.toml` (nom, six couleurs, textes) et des images
@@ -207,7 +211,7 @@ BoothSoft/
 
 ## 🧭 État du projet et feuille de route
 
-BoothSoft est jeune (version 0.16). Avant de compter dessus pour un vrai événement :
+BoothSoft est jeune (version 0.18). Avant de compter dessus pour un vrai événement :
 
 > [!WARNING]
 > **Windows** est la cible principale, mais le développement et les mesures se font sur

@@ -25,6 +25,9 @@ pub struct Settings {
     /// Live-view frame rate. 30 by default; lower it on machines without a GPU,
     /// where every displayed frame is rendered by the CPU.
     pub live_fps: u8,
+    /// Photo brightness asked of the camera, in thirds of a stop (-9..=9, 0 = as metered).
+    /// Applied by cameras that can (`FrameSource::set_brightness`).
+    pub brightness: i8,
     /// Inactivity before the attract screen ("veille") replaces the live view.
     pub sleep_minutes: u16,
     /// While asleep, wake up to the live view when someone walks up to the booth.
@@ -183,6 +186,7 @@ impl Default for Settings {
             demo_mode: false,
             fullscreen: true,
             live_fps: 30,
+            brightness: 0,
             sleep_minutes: 5,
             wake_on_motion: true,
             max_copies: 10,
@@ -225,6 +229,7 @@ impl Settings {
         self.camera_provider = self.camera_provider.trim().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(40).collect();
         self.session_limit = self.session_limit.min(100_000);
         self.live_fps = self.live_fps.clamp(10, 30);
+        self.brightness = self.brightness.clamp(-9, 9);
         self.sleep_minutes = self.sleep_minutes.clamp(1, 60);
         self.max_copies = self.max_copies.clamp(1, 10);
         self.burst_count = self.burst_count.clamp(3, 10);

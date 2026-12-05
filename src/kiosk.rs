@@ -210,7 +210,14 @@ pub struct Kiosk {
     providers: camera::Providers,
     /// Model, power and photo size reported by the connected camera.
     camera_info: camera::SourceStatus,
+    /// Why the camera could not apply the brightness setting, if it could not.
+    brightness_note: Option<String>,
     upload: admin::UploadAdmin,
+    /// « Mettre à jour » (maintenance) and where it looks.
+    update: admin::UpdateAdmin,
+    update_channel: crate::update::Channel,
+    /// The new version on probation is confirmed after a few healthy minutes.
+    update_confirmed: bool,
     /// Start-with-the-computer state, read when the maintenance page opens.
     autostart: Option<bool>,
     admin_taps: (u8, Instant),
@@ -219,7 +226,7 @@ pub struct Kiosk {
     /// GPU live view; `None` means the egui-texture fallback is used.
     live: Option<live_gl::LiveView>,
     live_checked: bool,
-    /// Full-screen check after start-up: `(next check, attempts left, step)`.
+    /// Full-screen check: `(next check, corrective attempts made, step)`.
     fullscreen_check: (Instant, u8, u8),
     numeral: ui::BigNumeral,
     /// OpenGL renderer string, e.g. "Apple M2" or "llvmpipe (LLVM 17, 256 bits)".
@@ -233,6 +240,7 @@ impl Kiosk {
         themes_root: PathBuf,
         startup_warning: Option<String>,
         providers: camera::Providers,
+        update_channel: crate::update::Channel,
     ) -> Self {
         let wake = cc.egui_ctx.clone();
         let pulse = crate::watchdog::start(move || wake.request_repaint());
@@ -268,6 +276,7 @@ impl Kiosk {
         if !storage.settings.demo_mode {
             camera.send(CameraCommand::Start { provider: storage.settings.camera_provider.clone(), index: storage.settings.camera_index });
             camera.send(CameraCommand::SetFrameRate(storage.settings.live_fps));
+            camera.send(CameraCommand::SetBrightness(storage.settings.brightness));
         }
         Self {
             storage, themes_root, installed_themes: Vec::new(), theme_choice,
@@ -285,9 +294,9 @@ impl Kiosk {
             failed_pin_attempts: 0, pin_blocked_until: None,
             active_filter: PhotoFilter::Original, preview_filtered: None,
             frames: [None, None], frame_path_loaded: String::new(), guest_portrait: false,
-            art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, event_export: None, guest_mode: GuestMode::Photo, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), upload: admin::UploadAdmin::default(), autostart: None,
+            art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, event_export: None, guest_mode: GuestMode::Photo, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), brightness_note: None, upload: admin::UploadAdmin::default(), update: admin::UpdateAdmin::default(), update_channel, update_confirmed: false, autostart: None,
             admin_taps: (0, Instant::now()), notice: None, review_title: 0,
-            live: None, live_checked: false, fullscreen_check: (Instant::now() + Duration::from_millis(800), 6, 0), numeral: ui::BigNumeral::default(), renderer: String::new(),
+            live: None, live_checked: false, fullscreen_check: (Instant::now() + Duration::from_millis(800), 0, 0), numeral: ui::BigNumeral::default(), renderer: String::new(),
         }
     }
 
@@ -304,6 +313,10 @@ impl Kiosk {
                 },
                 CameraEvent::Status(status) => self.status = status,
                 CameraEvent::Info(info) => self.camera_info = info,
+                CameraEvent::Brightness(result) => {
+                    if let Err(error) = &result { crate::log::info(format!("Brightness not applied: {error}")); }
+                    self.brightness_note = result.err();
+                }
                 CameraEvent::Error(error) => {
                     self.status = format!("Camera error: {error}");
                     if self.capture_pending.is_some() { self.capture_pending = None; self.screen = Screen::Error; }
@@ -346,35 +359,51 @@ impl Kiosk {
         }
     }
 
-    /// Windows ignores a full-screen request made before the window has the focus
-    /// (a booth started by the session, a guard or a scheduled task): the window
-    /// then stays at its default size, with the taskbar visible. Shortly after
-    /// start-up, check that the window covers its monitor and ask again if not:
-    /// leave full screen, then enter it again on the next check.
+    /// Keeps the booth covering its whole screen. Windows ignores a full-screen
+    /// request made before the window has the focus (a booth started by the
+    /// session, the guard or a scheduled task), and a session without the Windows
+    /// desktop (BoothSoft as the shell) may not honour it at all: the window then
+    /// stays at its default size, with a title bar or the taskbar visible.
+    /// Checked shortly after start-up, then every few seconds (one read of the
+    /// window state): first ask for full screen again, then, if that is not
+    /// enough, cover the monitor with a borderless window kept on top.
     fn enforce_fullscreen(&mut self, ctx: &egui::Context) {
-        let (at, left, step) = self.fullscreen_check;
-        if left == 0 || !self.storage.settings.fullscreen { return; }
+        let (at, attempts, step) = self.fullscreen_check;
+        if !self.storage.settings.fullscreen { return; }
         let now = Instant::now();
-        if now < at { ctx.request_repaint_after(at - now); return; }
-        let (fullscreen, inner, monitor) = ctx.input(|i| {
+        if now < at { return; }
+        let (inner, outer, monitor) = ctx.input(|i| {
             let v = i.viewport();
-            (v.fullscreen, v.inner_rect.map(|r| r.size()), v.monitor_size)
+            (v.inner_rect, v.outer_rect, v.monitor_size)
         });
         let covers = match (inner, monitor) {
-            (Some(inner), Some(monitor)) => inner.x + 2.0 >= monitor.x && inner.y + 2.0 >= monitor.y,
-            _ => fullscreen == Some(true),
+            (Some(inner), Some(monitor)) => inner.width() + 2.0 >= monitor.x && inner.height() + 2.0 >= monitor.y
+                && outer.is_none_or(|o| o.min.x <= 1.0 && o.min.y <= 1.0),
+            _ => true,
         };
-        if covers && step == 0 { self.fullscreen_check.1 = 0; return; }
+        if covers {
+            // Healthy: look again in a few seconds (screen change, explorer restart…).
+            self.fullscreen_check = (now + Duration::from_secs(5), 0, 0);
+            return;
+        }
+        if attempts >= 8 { return; }
+        let monitor = monitor.unwrap_or(egui::vec2(1920.0, 1080.0));
         if step == 0 {
-            crate::log::info(format!("Full screen not applied (window {inner:?}, monitor {monitor:?}); asking again"));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
-            self.fullscreen_check = (now + Duration::from_millis(250), left - 1, 1);
-        } else {
+            crate::log::info(format!("Full screen not applied (window {:?}, monitor {monitor:?}); asking again", inner.map(|r| r.size())));
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
-            self.fullscreen_check = (now + Duration::from_millis(1_000), left, 0);
+            self.fullscreen_check = (now + Duration::from_millis(700), attempts + 1, 1);
+        } else {
+            crate::log::info("Full screen still not applied: borderless window over the whole monitor");
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(0.0, 0.0)));
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(monitor));
+            ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnTop));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            self.fullscreen_check = (now + Duration::from_millis(1_000), attempts + 1, 0);
         }
-        ctx.request_repaint_after(Duration::from_millis(250));
+        ctx.request_repaint_after(Duration::from_millis(300));
     }
 
     /// Free space check (one system call). Logged when the level changes.
@@ -1684,6 +1713,11 @@ impl eframe::App for Kiosk {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         log_frame_rate(ctx);
         self.enforce_fullscreen(ctx);
+        if !self.update_confirmed && self.started_at.elapsed() > Duration::from_secs(180) {
+            // Three healthy minutes: a new version is kept, its old files are removed.
+            self.update_confirmed = true;
+            if let Some(dir) = crate::update::install_dir() { crate::update::confirm(&dir); }
+        }
         if !self.live_checked {
             self.live_checked = true;
             let forced_cpu = std::env::var_os("BOOTHSOFT_LIVE_CPU").is_some_and(|v| v == "1");

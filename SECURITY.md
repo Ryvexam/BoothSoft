@@ -33,6 +33,10 @@ Sont concernés en particulier :
   d'un événement au site de l'exploitant, désactivé par défaut, déclenché à la main en
   maintenance, en HTTPS, avec une clé de borne et un code à usage unique
   (`docs/specs/GALLERY_UPLOAD.md`). La clé est stockée dans `BoothSoft/upload-key`.
+  Seconde connexion possible, elle aussi à la main : « Mettre à jour » en maintenance
+  (`docs/specs/UPDATES.md`). Un ZIP n'est installé que si sa signature Ed25519
+  correspond à la clé compilée dans le programme ; l'ancienne version revient seule
+  si la nouvelle ne démarre pas.
 - Les thèmes sont des dossiers validés (noms, tailles, formats, pas de lien
   symbolique) : jamais un chemin libre ni du code exécutable.
 - Le code de la maintenance est stocké haché (bcrypt) ; 5 essais puis 60 s d'attente.

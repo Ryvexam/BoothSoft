@@ -345,7 +345,7 @@ dependencies = [
 
 [[package]]
 name = "boothsoft"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "ab_glyph",
  "bcrypt",
@@ -361,6 +361,7 @@ dependencies = [
  "nokhwa",
  "qrcode",
  "rfd",
+ "ring",
  "serde",
  "serde_json",
  "sha2",

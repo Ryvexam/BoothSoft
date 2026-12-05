@@ -99,7 +99,15 @@ Le développement se fait sur macOS (Mac du propriétaire) et se vérifie sur Li
     SMS côté invités, pas de bandes 2×6 ni de montage à plusieurs photos, pas de fond vert,
     pas de vidéo d'attraction, pas de cloud. Seule exception (décision du 18/11/2026) :
     l'exploitant peut envoyer à la main, depuis la maintenance, le ZIP d'un événement à
-    **son propre site** (`docs/specs/GALLERY_UPLOAD.md`), désactivé par défaut. Voir `docs/ROADMAP.md` § 7.
+    **son propre site** (`docs/specs/GALLERY_UPLOAD.md`), désactivé par défaut. Seconde
+    exception (05/12/2026) : le bouton « Mettre à jour » de la maintenance, qui télécharge
+    une version **signée** (`docs/specs/UPDATES.md`) ; jamais de recherche automatique.
+    Voir `docs/ROADMAP.md` § 7.
+12. **Toute fonctionnalité est documentée et générique**, dans le même commit que son
+    code : fiche ou spécification dans `docs/`, ligne dans `CHANGELOG.md`, carte du code
+    ci-dessous à jour. Rien de propre à une marque, un appareil ou un client dans le
+    dépôt public : un besoin particulier passe par un point d'extension
+    (`docs/EXTENSIONS.md`) ou un réglage.
 
 ## 4. Commandes
 
@@ -162,6 +170,7 @@ Accès maintenance dans un scénario : 5 clics rapides en (50, 50) sur le live.
 | `src/watchdog.rs`, `src/bin/boothsoft-guard.rs` | Gardien : relance après plantage ou gel, mode sans échec |
 | `src/devices.rs` | Recherche des caméras et imprimantes (fil dédié) |
 | `src/gallery_upload.rs`, `src/kiosk/admin/upload.rs` | Envoi du ZIP d'un événement au site de l'exploitant (seule sortie réseau, à la main) |
+| `src/update.rs`, `src/kiosk/admin/update_ui.rs` | Mise à jour en un bouton : version signée Ed25519, remplacement des fichiers, retour arrière (`docs/specs/UPDATES.md`) |
 | `src/bin/` | `boothsoft-bench`, `boothsoft-doctor`, `boothsoft-theme-check` |
 | `themes/` | Seul thème livré : `default` (« Party »), avec un cadre paysage et un cadre portrait |
 | `scripts/theme-art/generate.py` | Génération des illustrations des thèmes livrés (outil de dev) |
@@ -202,6 +211,8 @@ Détail des fils, des écrans et des données : `docs/ARCHITECTURE.md`.
 | `docs/specs/GUEST_BOOK.md` | Livre d'or vidéo (à débloquer) : test du micro, message vidéo avec le son, AVI MJPEG sans encodage | Chantier G1 |
 | `docs/specs/LANGUAGES.md` | Système de langues : anglais par défaut, français, espagnol, chinois | Chantier L1, et avant d'écrire un nouveau texte d'interface |
 | `docs/specs/GALLERY_UPLOAD.md` | Envoi des photos au site de l'exploitant : limites, sécurité, protocole HTTP | Avant de toucher au réseau ou à l'export |
+| `docs/specs/UPDATES.md` | Mise à jour en un bouton : canal, signature, contenu des ZIP, retour arrière, publication | Avant de toucher à `update.rs` ou de publier une version |
+| `docs/KIOSK_WINDOWS.md` | Installer une borne Windows en mode kiosque : compte dédié, gardien, fermeture depuis la maintenance | Avant d'installer une borne |
 | `docs/specs/TOUCH_KEYBOARD.md` | Clavier tactile de la maintenance | Chantier K1 (prérequis de la saisie de texte sur la borne) |
 
 Ordre conseillé des chantiers de personnalisation : M1.1 → F1.1 → F1.2 → F1.3 → K1 →

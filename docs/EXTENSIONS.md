@@ -59,6 +59,9 @@ Le fichier `.gitignore` du dépôt public ignore tout dossier de `themes/` autre
    pub struct Extensions {
        /// Sources de caméra supplémentaires, listées avant les webcams.
        pub cameras: Vec<Box<dyn camera::CameraProvider>>,
+       /// Où « Mettre à jour » cherche les versions de cette construction
+       /// (`docs/specs/UPDATES.md`). Par défaut : les versions officielles.
+       pub update: update::Channel,
    }
    pub fn run(extensions: Extensions) -> eframe::Result;
    ```
@@ -90,6 +93,7 @@ Le fichier `.gitignore` du dépôt public ignore tout dossier de `themes/` autre
    | `set_idle(idle) -> bool` | Personne n'a besoin d'images (veille, maintenance depuis 60 s) : la source peut couper sa visée. Renvoie `true` si elle l'a fait : plus aucune lecture jusqu'à `set_idle(false)`, la borne se réveille alors au toucher seulement | `false` |
    | `keep_alive_interval()`, `keep_alive()` | Repousser la mise en veille de l'appareil, rafraîchir l'état | jamais |
    | `status() -> SourceStatus` | Modèle, alimentation (secteur / batterie %), taille des photos ; affiché dans Maintenance → Caméra | vide |
+   | `set_brightness(tiers) -> Result` | Luminosité des photos en tiers de diaphragme (−9..=9) par rapport à la mesure de l'appareil, réglée dans Maintenance → Caméra et réappliquée à chaque connexion. `Err(raison)` est affichée sous le réglage (par exemple une molette en mode manuel) | `Err` sauf pour 0 |
 
    `CameraDevice` porte `provider` (vide = webcam) ; les réglages enregistrent
    `camera_provider` avec `camera_index`. La reprise après débranchement (toutes les
@@ -123,6 +127,11 @@ ma-marque-borne/                    dépôt privé
 fn main() -> eframe::Result {
     boothsoft::app::run(boothsoft::app::Extensions {
         cameras: vec![boothsoft_canon::provider()],
+        // Son propre ZIP dans les versions publiées (sans les DLL du kit).
+        update: boothsoft::update::Channel {
+            asset: boothsoft::update::default_asset("ma-marque"),
+            ..Default::default()
+        },
     })
 }
 ```

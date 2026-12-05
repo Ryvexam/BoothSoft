@@ -11,6 +11,8 @@ use crate::model::{EventSlot, Settings};
 use eframe::egui::{Align, FontId, Layout, Margin, Sense, StrokeKind, UiBuilder};
 
 mod upload;
+mod update_ui;
+pub use update_ui::UpdateAdmin;
 pub use upload::UploadAdmin;
 
 /// What the operator was doing when unsaved changes stopped them
@@ -653,11 +655,13 @@ impl Kiosk {
         if !self.storage.settings.demo_mode {
             self.camera.send(CameraCommand::Start { provider: self.storage.settings.camera_provider.clone(), index: self.storage.settings.camera_index });
             self.camera.send(CameraCommand::SetFrameRate(self.storage.settings.live_fps));
+            self.camera.send(CameraCommand::SetBrightness(self.storage.settings.brightness));
         }
         self.admin_authorized = false;
         self.admin_saved = None;
         self.gb_admin = GuestBookAdmin::default();
         self.upload = UploadAdmin::default();
+        self.update = UpdateAdmin::default();
         self.event_sizes = None;
         self.pin_entry.clear();
         self.new_pin.clear();
@@ -805,7 +809,7 @@ impl Kiosk {
         // Microphone test and playback live only on their own page.
         if self.admin_section != AdminSection::GuestBook { self.gb_admin.test_mic = None; }
         if self.admin_section != AdminSection::GuestBook { self.gb_admin.playing = None; }
-        if self.gb_admin.test_mic.is_some() || self.gb_admin.playing.is_some() || self.gb_admin.export.is_some() || self.event_export.is_some() || self.upload_busy() {
+        if self.gb_admin.test_mic.is_some() || self.gb_admin.playing.is_some() || self.gb_admin.export.is_some() || self.event_export.is_some() || self.upload_busy() || self.update_busy() {
             ui.ctx().request_repaint_after(Duration::from_millis(66));
         }
     }
@@ -1083,6 +1087,7 @@ impl Kiosk {
     fn page_overview(&mut self, ui: &mut egui::Ui, pal: &Pal) {
         self.paint_hero(ui, pal);
         self.disk_warning(ui, pal);
+        self.card_update(ui, pal);
         let printer = self.effective_printer();
         let printing = self.storage.settings.print_enabled;
         let left = self.prints_left();
@@ -1374,6 +1379,17 @@ impl Kiosk {
                 ui.label(text(if low { tr!(fr: format!("{info} — batterie faible : branchez l'appareil sur secteur."), en: format!("{info} — low battery: plug the camera into mains power.")) } else { info },
                     14.0, if low { pal.warn } else { pal.muted }));
             }
+            if !self.storage.settings.demo_mode {
+                divider(ui, pal);
+                let hint = match &self.brightness_note {
+                    Some(note) => tr!(fr: format!("Non appliquée par l'appareil : {note}"), en: format!("Not applied by the camera: {note}")),
+                    None => tr!(fr: "Plus claires ou plus sombres que la mesure de l'appareil. Appliqué en revenant aux photos.", en: "Brighter or darker than the camera's metering. Applied when going back to the photos.").into(),
+                };
+                row(ui, pal, tr!(fr: "Luminosité des photos", en: "Photo brightness"), &hint, |ui| {
+                    let mut value = i64::from(self.storage.settings.brightness);
+                    if stepper(ui, pal, &mut value, -9, 9, 1, brightness_label) { self.storage.settings.brightness = value as i8; }
+                });
+            }
             divider(ui, pal);
             row(ui, pal, tr!(fr: "Mode démo", en: "Demo mode"), tr!(fr: "Photos de démonstration, sans caméra branchée.", en: "Demo photos, no camera plugged in."), |ui| {
                 toggle(ui, pal, &mut self.storage.settings.demo_mode);
@@ -1573,6 +1589,19 @@ fn count_files(dir: &std::path::Path, total: &mut usize) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.filter_map(Result::ok) {
         if entry.file_type().is_ok_and(|t| t.is_dir()) { count_files(&entry.path(), total); } else { *total += 1; }
+    }
+}
+
+/// Thirds of a stop as photographers write them: « 0 », « +1 IL », « −2/3 IL », « +1 1/3 IL ».
+fn brightness_label(thirds: i64) -> String {
+    if thirds == 0 { return "0".into(); }
+    let sign = if thirds > 0 { '+' } else { '\u{2212}' };
+    let (whole, part) = (thirds.abs() / 3, thirds.abs() % 3);
+    let unit = tr!(fr: " IL", en: " EV");
+    match (whole, part) {
+        (w, 0) => format!("{sign}{w}{unit}"),
+        (0, p) => format!("{sign}{p}/3{unit}"),
+        (w, p) => format!("{sign}{w} {p}/3{unit}"),
     }
 }
 

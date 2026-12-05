@@ -36,3 +36,4 @@ pub mod storage;
 pub mod theme;
 pub mod theme_config;
 pub mod theme_import;
+pub mod update;

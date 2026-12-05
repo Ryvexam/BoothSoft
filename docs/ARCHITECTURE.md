@@ -196,6 +196,12 @@ Suppression d'un événement : `pending_event_delete` + `render_delete_event_dia
   que si l'interface a dessiné depuis (`UiPulse::stamp` dans `Kiosk::update`).
   30 s sans battement → arrêt forcé et relance. Code de sortie 0 = fermeture voulue
   (le gardien s'arrête), 75 = redémarrage demandé, autre = plantage.
+  `--on-close PROGRAMME` : après une fermeture voulue (« Fermer BoothSoft » en
+  maintenance), le gardien lance ce programme puis s'arrête — sur une borne en mode
+  kiosque, `explorer.exe` rend le bureau Windows (`docs/KIOSK_WINDOWS.md`).
+- Mise à jour (`src/update.rs`, `docs/specs/UPDATES.md`) : `update::on_start` au tout
+  début de `app::run` (période d'essai, retour arrière), `update::confirm` après 3 min
+  de marche, `update::restart` sort avec 75 sous le gardien.
 - `src/log.rs` : journal du jour dans `BoothSoft/logs/`, écrit par le fil `bs-log`.
   `boothsoft::log::info(...)` depuis n'importe quel fil, jamais bloquant.
 

@@ -29,11 +29,15 @@ pub struct Extensions {
     /// Extra camera sources (for example a reflex camera driven by its maker's kit),
     /// listed before the webcams. See [`crate::camera::CameraProvider`].
     pub cameras: Vec<Box<dyn crate::camera::CameraProvider>>,
+    /// Where « Mettre à jour » looks for this build's new versions
+    /// (`docs/specs/UPDATES.md`). Default: the official releases.
+    pub update: crate::update::Channel,
 }
 
 /// Runs the kiosk: command line, storage, theme, window. Returns when it is closed.
 pub fn run(extensions: Extensions) -> eframe::Result {
     tune_allocator();
+
     // Without a GPU, Mesa's llvmpipe renders on the CPU. Its default worker pool
     // (one thread per core) spends more time synchronising than drawing for a
     // kiosk scene: measured 173 % -> 103 % CPU for the same 30 FPS live view with
@@ -78,6 +82,17 @@ pub fn run(extensions: Extensions) -> eframe::Result {
         std::process::exit(2);
     });
     crate::log::init(&storage.root);
+    // An update on probation that failed three starts is undone before anything else.
+    if let Some(dir) = crate::update::install_dir() {
+        match crate::update::on_start(&dir) {
+            crate::update::StartCheck::RolledBack(previous) => {
+                crate::log::info(format!("Restarting the previous version {previous}"));
+                crate::update::restart();
+            }
+            crate::update::StartCheck::Probation(start) => crate::log::info(format!("New version on probation (start {start})")),
+            crate::update::StartCheck::Normal => {}
+        }
+    }
     crate::log::install_panic_hook();
     crate::log::info(format!("BoothSoft {} starting ({}, {})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH));
 
@@ -114,6 +129,7 @@ pub fn run(extensions: Extensions) -> eframe::Result {
         startup_warning.as_deref().map(|w| format!(" ({w})")).unwrap_or_default()));
     theme::set_active(selected_theme);
     let providers: crate::camera::Providers = std::sync::Arc::new(extensions.cameras);
+    let update_channel = extensions.update;
     for provider in providers.iter() { crate::log::info(format!("Camera provider: {}", provider.id())); }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -124,7 +140,7 @@ pub fn run(extensions: Extensions) -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native("boothsoft", options, Box::new(move |cc| {
-        Ok(Box::new(Kiosk::new(cc, storage, themes_root, startup_warning, providers)))
+        Ok(Box::new(Kiosk::new(cc, storage, themes_root, startup_warning, providers, update_channel)))
     }))
 }
 
