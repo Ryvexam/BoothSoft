@@ -1586,6 +1586,11 @@ impl Kiosk {
         self.disk_warning(ui, pal);
         self.card_events_on_disk(ui, pal);
         self.card_gallery_upload(ui, pal);
+        card(ui, pal, tr!(fr: "Copie de secours sur clé USB", en: "Backup copy on a USB key"), tr!(fr: "Chaque photo est copiée en double sur la clé branchée à la borne (dossier BoothSoft-backup), en continu. Une clé branchée en cours de soirée rattrape tout.", en: "Every photo is copied to the key plugged into the booth (BoothSoft-backup folder), continuously. A key plugged in during the evening catches up."), |ui| {
+            row(ui, pal, tr!(fr: "Copier sur la clé USB", en: "Copy to the USB key"), &self.usb_label(), |ui| {
+                toggle(ui, pal, &mut self.storage.settings.usb_backup);
+            });
+        });
         let photos: usize = self.storage.sessions.iter().map(|session| session.shots.len()).sum();
         let messages = crate::guestbook::list(&self.storage.root.join("sessions").join(self.current_event().folder));
         let message_seconds: f64 = messages.iter().map(|m| m.info.seconds).sum();
@@ -2088,6 +2093,10 @@ impl Kiosk {
                 tr!(fr: format!("{} : borne connectée (Données & export › Tester).", settings.upload_url.trim()), en: format!("{}: booth connected (Data & export › Test).", settings.upload_url.trim()))
             } else { tr!(fr: "Adresse réglée mais pas de clé : « Connecter avec un QR code » dans Données & export.", en: "Address set but no key: “Connect with a QR code” in Data & export.").into() }));
         }
+        if settings.usb_backup {
+            let ok = self.usb_status.drive.is_some() && self.usb_status.error.is_none();
+            checks.push((ok, tr!(fr: "Copie sur clé USB", en: "USB key copy").into(), self.usb_label()));
+        }
         checks.push((true, tr!(fr: "Mises à jour", en: "Updates").into(), tr!(fr: format!("Version {}. Seulement signées ; retour automatique à l'ancienne si la nouvelle ne démarre pas.", env!("CARGO_PKG_VERSION")), en: format!("Version {}. Signed only; back to the old one by itself if the new one does not start.", env!("CARGO_PKG_VERSION")))));
         checks.push((true, tr!(fr: "Écran", en: "Screen").into(), tr!(fr: "Plein écran vérifié toutes les 5 s ; veille de l'écran et notifications gérées par la borne.", en: "Full screen checked every 5 s; screen sleep and notifications handled by the booth.").into()));
         let attention = checks.iter().filter(|c| !c.0).count();
@@ -2106,6 +2115,20 @@ impl Kiosk {
                 });
             }
         });
+    }
+
+    /// Where the USB copy stands, in words.
+    fn usb_label(&self) -> String {
+        let status = &self.usb_status;
+        if !self.storage.settings.usb_backup { return tr!(fr: "Désactivé.", en: "Off.").into(); }
+        if let Some(error) = &status.error { return tr!(fr: format!("Copie impossible : {error}"), en: format!("Copy failed: {error}")); }
+        match &status.drive {
+            None => tr!(fr: "Aucune clé USB branchée (ou clé pleine).", en: "No USB key plugged in (or key full).").into(),
+            Some(drive) => {
+                let state = if status.up_to_date { tr!(fr: "toutes les photos y sont", en: "every photo is on it") } else { tr!(fr: "copie en cours", en: "copying") };
+                tr!(fr: format!("Clé {} : {state} ({} fichier(s) copiés depuis le démarrage).", drive.display(), status.copied), en: format!("Key {}: {state} ({} file(s) copied since start).", drive.display(), status.copied))
+            }
+        }
     }
 
     fn disk_warning(&mut self, ui: &mut egui::Ui, pal: &Pal) {

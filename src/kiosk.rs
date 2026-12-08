@@ -143,6 +143,10 @@ pub struct Kiosk {
     printer: PrinterWorker,
     /// Printer state from the system queue, paper left (`printing.rs`).
     printing: printing::Printing,
+    /// Backup copy on a USB key and its last news.
+    usb: crate::usb_backup::UsbBackup,
+    usb_status: crate::usb_backup::BackupStatus,
+    usb_on: bool,
     device_scan: Option<std::sync::mpsc::Receiver<devices::DeviceInventory>>,
     cameras: Vec<camera::CameraDevice>,
     printers: Vec<String>,
@@ -292,6 +296,8 @@ impl Kiosk {
             themes_loaded: false, theme_status: String::new(), theme_import_rx: None,
             print_ledger, quota_draft_event: String::new(), quota_draft: 0,
             print_jobs, camera, processor, printer, printing: printing::Printing::new(&cc.egui_ctx, &storage_root_for_printing),
+            usb: { let wake = cc.egui_ctx.clone(); crate::usb_backup::UsbBackup::start(Arc::new(move || wake.request_repaint_after(WAKE))) },
+            usb_status: Default::default(), usb_on: false,
             device_scan: None, cameras: Vec::new(), printers: Vec::new(),
             devices_scanned: false, device_status: String::new(),
             screen: Screen::Ready, status, session: None,
@@ -1744,6 +1750,12 @@ impl eframe::App for Kiosk {
             let _ = self.resolve_printer();
         }
         self.printer_tick();
+        if self.storage.settings.usb_backup != self.usb_on {
+            self.usb_on = self.storage.settings.usb_backup;
+            self.usb.set(self.usb_on.then(|| self.storage.root.clone()));
+            if !self.usb_on { self.usb_status = Default::default(); }
+        }
+        while let Ok(status) = self.usb.events.try_recv() { if self.usb_on { self.usb_status = status; } }
         if !self.update_confirmed && self.started_at.elapsed() > Duration::from_secs(180) {
             // Three healthy minutes: a new version is kept, its old files are removed.
             self.update_confirmed = true;

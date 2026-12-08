@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-08
+
+### Added
+- Backup copy on a USB key (`docs/specs/USB_BACKUP.md`): with the new setting on (Data & export, off by default) and a key plugged in, every photo is mirrored to `BoothSoft-backup` on the key every 10 s; new or changed files only, nothing deleted, a key plugged in later catches up. Shown in Data & export and in the self-checks.
+
 ## [0.19.1] - 2026-12-05
 
 ### Added

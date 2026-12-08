@@ -168,6 +168,7 @@ Accès maintenance dans un scénario : 5 clics rapides en (50, 50) sur le live.
 | `src/print_jobs.rs`, `src/print_quota.rs` | Journal des tirages, quota par événement |
 | `src/printer_status.rs`, `src/paper.rs`, `src/kiosk/printing.rs`, `src/kiosk/printer_3d.rs` | État de l'imprimante lu dans la file du système, tirages confirmés seuls, papier restant, carte de guidage avec imprimante 3D animée (`docs/specs/PRINTER_STATUS.md`) |
 | `src/storage.rs` | Dossier de données, séances, photos par événement |
+| `src/usb_backup.rs` | Copie de secours des photos sur une clé USB branchée (`docs/specs/USB_BACKUP.md`) |
 | `src/model.rs` | Réglages (`Settings`), planning (`EventSlot`), écrans (`Screen`) |
 | `src/theme.rs`, `src/theme_config.rs`, `src/theme_import.rs` | Thème actif, format et validation, import ZIP |
 | `src/autostart.rs` | Lancement au démarrage de l'ordinateur (lance le gardien s'il existe) |
@@ -218,6 +219,7 @@ Détail des fils, des écrans et des données : `docs/ARCHITECTURE.md`.
 | `docs/specs/LANGUAGES.md` | Système de langues : anglais par défaut, français, espagnol, chinois | Chantier L1, et avant d'écrire un nouveau texte d'interface |
 | `docs/specs/GALLERY_UPLOAD.md` | Envoi des photos au site de l'exploitant : limites, sécurité, protocole HTTP | Avant de toucher au réseau ou à l'export |
 | `docs/specs/PRINTER_STATUS.md` | Imprimante auto-gérée : états lus, réactions, papier, animation 3D par modèle | Avant de toucher à l'impression |
+| `docs/specs/USB_BACKUP.md` | Copie de secours sur clé USB : réglage, fonctionnement, clés reconnues | Avant de toucher au stockage des photos |
 | `docs/specs/UPDATES.md` | Mise à jour en un bouton : canal, signature, contenu des ZIP, retour arrière, publication | Avant de toucher à `update.rs` ou de publier une version |
 | `docs/KIOSK_WINDOWS.md` | Installer une borne Windows en mode kiosque : compte dédié, gardien, fermeture depuis la maintenance | Avant d'installer une borne |
 | `docs/specs/TOUCH_KEYBOARD.md` | Clavier tactile de la maintenance | Chantier K1 (prérequis de la saisie de texte sur la borne) |

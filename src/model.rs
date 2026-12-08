@@ -38,6 +38,8 @@ pub struct Settings {
     pub paper_roll_capacity: u16,
     /// Printer drawn on the printer card's animation (`kiosk/printer_3d.rs`): "" generic.
     pub printer_model: String,
+    /// Copy the photos to a USB key when one is plugged in (`docs/specs/USB_BACKUP.md`).
+    pub usb_backup: bool,
     /// Inactivity before the attract screen ("veille") replaces the live view.
     pub sleep_minutes: u16,
     /// While asleep, wake up to the live view when someone walks up to the booth.
@@ -201,6 +203,7 @@ impl Default for Settings {
             countdown_seconds: 7,
             paper_roll_capacity: 0,
             printer_model: String::new(),
+            usb_backup: false,
             sleep_minutes: 5,
             wake_on_motion: true,
             max_copies: 10,
