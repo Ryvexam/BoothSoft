@@ -354,3 +354,15 @@ live 38 % ; test du micro 79 % (jauge à 15 img/s **et** live) ; enregistrement 
 relecture 39 % ; RAM ≈ +10 Mo pendant le parcours. Un message de 3,8 s en 1280×720 :
 7,8 Mo (≈ 2 Mo/s), son et vidéo de durée identique (3,80 s).
 À mesurer sur la borne (HD 4600) : le test du micro y coûtera bien moins (rendu GPU).
+
+## 16. Messages dans le cadre de l'événement (0.22.0)
+
+À l'export (clé USB, ZIP de l'événement) et à l'envoi en ligne, chaque message est aussi
+écrit dans le cadre paysage de l'événement : `message-…-cadre.avi`, à côté de l'original
+(gardé). La fenêtre du cadre paysage est en 16:9 comme la vidéo : le cadre est mis à
+l'échelle pour que la fenêtre ait la largeur de la vidéo (pas d'agrandissement des invités).
+Chaque image est décodée, posée dans le cadre et réencodée (JPEG qualité 85), donc ≈ 1 s de
+calcul par seconde de message sur la borne : jamais pendant l'événement, et une copie à jour
+n'est pas refaite. La liste de la maintenance ne montre que les originaux ; supprimer un
+message supprime aussi sa copie encadrée. Voir `EVENT_FRAMES.md` § 13.
+

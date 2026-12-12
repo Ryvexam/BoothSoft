@@ -47,10 +47,13 @@ impl Message {
     pub fn thumbnail(&self) -> PathBuf { sibling(&self.video, "-apercu.jpg") }
     pub fn metadata(&self) -> PathBuf { sibling(&self.video, ".json") }
     pub fn stem(&self) -> String { self.video.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default() }
+    /// The message inside the event's frame (`message-…-cadre.avi`), made at export.
+    pub fn framed(&self) -> PathBuf { sibling(&self.video, FRAMED_SUFFIX) }
 
-    /// Removes the video, its thumbnail and its metadata.
+    /// Removes the video, its framed copy, its thumbnail and its metadata.
     pub fn delete(&self) -> std::io::Result<()> {
         fs::remove_file(&self.video)?;
+        let _ = fs::remove_file(self.framed());
         let _ = fs::remove_file(self.thumbnail());
         let _ = fs::remove_file(self.metadata());
         Ok(())
@@ -64,11 +67,78 @@ fn sibling(video: &Path, suffix: &str) -> PathBuf {
 
 pub fn folder(event_dir: &Path) -> PathBuf { event_dir.join(FOLDER) }
 
+/// Suffix of a message's framed copy, next to the original (both are kept, like the photos).
+pub const FRAMED_SUFFIX: &str = "-cadre.avi";
+
+fn is_framed_copy(path: &Path) -> bool {
+    path.file_name().is_some_and(|n| n.to_string_lossy().ends_with(FRAMED_SUFFIX))
+}
+
+/// Puts each message of the event inside the landscape print frame (its window is 16:9,
+/// like the video): `message-…-cadre.avi` next to the original, same sound, same speed.
+/// Done at export or upload, never during the event (decoding and re-encoding every image
+/// costs ≈ 1 s of CPU per second of video on the booth). Up-to-date copies are kept.
+/// Returns how many copies were made.
+pub fn frame_messages(event_dir: &Path, frame_png: &Path, progress: &dyn Fn(usize, usize)) -> std::io::Result<usize> {
+    let messages: Vec<Message> = list(event_dir).into_iter().filter(|m| {
+        let framed = m.framed();
+        let newer = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
+        !(framed.exists() && newer(&framed) >= newer(&m.video) && newer(&framed) >= newer(frame_png))
+    }).collect();
+    if messages.is_empty() { return Ok(0); }
+    let frame = crate::compositor::load_print_frame(frame_png)?;
+    if frame.full_bleed() || frame.portrait() { return Ok(0); }
+    let mut made = 0;
+    for (i, message) in messages.iter().enumerate() {
+        progress(i, messages.len());
+        match frame_one(&message.video, &message.framed(), &frame) {
+            Ok(()) => made += 1,
+            Err(error) => crate::log::info(format!("Guest book: {} not framed: {error}", message.video.display())),
+        }
+    }
+    progress(messages.len(), messages.len());
+    Ok(made)
+}
+
+fn frame_one(source: &Path, target: &Path, frame: &crate::compositor::PrintFrame) -> std::io::Result<()> {
+    use crate::compositor::{compose_owned, PrintFrame};
+    let mut video = AviFile::open(source)?;
+    if video.frames.is_empty() || video.width == 0 { return Err(std::io::Error::other("empty video")); }
+    // The frame scaled so its window is as wide as the video: no upscaling of the guests.
+    let scale = f64::from(video.width) / f64::from(frame.window.width.max(1));
+    let even = |v: f64| ((v.round() as u32) / 2 * 2).max(2);
+    let (width, height) = (even(f64::from(frame.rgba.width()) * scale), even(f64::from(frame.rgba.height()) * scale));
+    let scaled = PrintFrame::new(image::imageops::resize(&frame.rgba, width, height, image::imageops::FilterType::Lanczos3));
+    let pcm = if video.has_audio { video.read_audio()? } else { Vec::new() };
+    let mut writer = AviWriter::create(target, width, height, !pcm.is_empty())?;
+    let per_frame = (48_000.0 / video.fps).round() as usize;
+    let (mut jpeg, mut rgb) = (Vec::new(), Vec::new());
+    let result = (|| -> std::io::Result<()> {
+        for n in 0..video.frames.len() {
+            video.read_frame(n, &mut jpeg)?;
+            let (w, h) = crate::mjpeg::decode(&jpeg, &mut rgb, false, crate::mjpeg::Quality::Photo).map_err(std::io::Error::other)?;
+            let photo = image::RgbImage::from_raw(w, h, std::mem::take(&mut rgb)).ok_or_else(|| std::io::Error::other("bad image"))?;
+            let framed = compose_owned(photo, Some(&scaled));
+            writer.write_video(&crate::image_io::encode_jpeg(framed.as_raw(), width, height, 85)?)?;
+            if !pcm.is_empty() {
+                let start = (n * per_frame).min(pcm.len());
+                let end = if n + 1 == video.frames.len() { pcm.len() } else { ((n + 1) * per_frame).min(pcm.len()) };
+                if end > start { writer.write_audio(&pcm[start..end])?; }
+            }
+        }
+        Ok(())
+    })();
+    match result {
+        Ok(()) => writer.finish(video.fps).map(|_| ()),
+        Err(error) => { writer.abandon(); Err(error) }
+    }
+}
+
 /// Messages of one event folder, oldest first.
 pub fn list(event_dir: &Path) -> Vec<Message> {
     let Ok(entries) = fs::read_dir(folder(event_dir)) else { return Vec::new() };
     let mut messages: Vec<Message> = entries.filter_map(Result::ok).map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "avi"))
+        .filter(|p| p.extension().is_some_and(|x| x == "avi") && !is_framed_copy(p))
         .map(|video| {
             let info = fs::read(sibling(&video, ".json")).ok()
                 .and_then(|b| serde_json::from_slice(&b).ok())
@@ -312,6 +382,8 @@ pub fn export(event_dir: &Path, target: &Path, progress: &dyn Fn(usize, usize)) 
         progress(i, messages.len());
         let file = message.video.file_name().unwrap_or_default();
         fs::copy(&message.video, out.join(file))?;
+        let framed = message.framed();
+        if let Some(name) = framed.file_name().filter(|_| framed.exists()) { fs::copy(&framed, out.join(name))?; }
     }
     progress(messages.len(), messages.len());
     Ok(messages.len())
@@ -360,6 +432,30 @@ mod tests {
         assert!(usb.join("mariage-livre-d-or").join("LISEZ-MOI.txt").exists() || usb.join("mariage-guest-book").join("README.txt").exists());
         listed[0].delete().unwrap();
         assert!(list(&event).is_empty() && !message.thumbnail().exists());
+    }
+
+    #[test]
+    fn messages_are_framed_next_to_the_originals() {
+        let root = temp("framed");
+        let event = root.join("sessions").join("noel");
+        let (recording, frames) = Recording::start(&folder(&event), None, Arc::new(|| {})).unwrap();
+        feed(frames, 60);
+        let RecordResult::Saved(message) = recording.done.recv().unwrap() else { panic!("not saved") };
+        // Print-size frame with the landscape window (46,47 · 1708×953, 16:9 like the video).
+        let mut png = image::RgbaImage::from_pixel(1800, 1200, image::Rgba([200, 30, 40, 255]));
+        for y in 47..1000 { for x in 46..1754 { png.put_pixel(x, y, image::Rgba([0, 0, 0, 0])); } }
+        let frame = root.join("landscape.png");
+        png.save(&frame).unwrap();
+        assert_eq!(frame_messages(&event, &frame, &|_, _| {}).unwrap(), 1);
+        let framed = AviFile::open(&message.framed()).unwrap();
+        let original = AviFile::open(&message.video).unwrap();
+        assert_eq!(framed.frames.len(), original.frames.len());
+        assert!(framed.width > original.width, "the frame is drawn around the video"); // 3:2 print around the 16:9 window
+        // Listed once, made once, deleted with its message.
+        assert_eq!(list(&event).len(), 1);
+        assert_eq!(frame_messages(&event, &frame, &|_, _| {}).unwrap(), 0);
+        message.delete().unwrap();
+        assert!(!message.framed().exists());
     }
 
     #[test]

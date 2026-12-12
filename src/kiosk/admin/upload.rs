@@ -20,6 +20,14 @@ pub struct UploadAdmin {
     ping: Option<Receiver<Result<upload::Ping, Failure>>>,
     job: Option<Job>,
     pair: Option<Pair>,
+    /// « Télécharger le cadre » in progress: booking and downloaded files.
+    frames: Option<Receiver<Result<FramesFetched, Failure>>>,
+}
+
+/// Frames fetched from the website, written next to the frames folder, not installed yet.
+struct FramesFetched {
+    booking: upload::Booking,
+    files: Vec<(bool, std::path::PathBuf)>,
 }
 
 /// QR code modules: width and dark cells.
@@ -44,7 +52,7 @@ impl Drop for Pair {
 
 impl UploadAdmin {
     pub fn job_idle(&self) -> bool { self.job.is_none() }
-    pub fn busy(&self) -> bool { self.ping.is_some() || self.pair.is_some() || self.job.as_ref().is_some_and(|job| job.rx.is_some()) }
+    pub fn busy(&self) -> bool { self.ping.is_some() || self.pair.is_some() || self.frames.is_some() || self.job.as_ref().is_some_and(|job| job.rx.is_some()) }
 }
 
 struct Job {
@@ -185,6 +193,58 @@ impl Kiosk {
         });
     }
 
+    /// Format du tirage › « Cadre de l'événement » : downloads the frames chosen on the website
+    /// for the booth's current or next booking (landscape, portrait) and installs them like an
+    /// imported PNG (`docs/specs/EVENT_FRAMES.md` § 11).
+    pub(super) fn website_frames_row(&mut self, ui: &mut egui::Ui, pal: &Pal) {
+        if let Some(result) = self.upload.frames.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.upload.frames = None;
+            self.status = match result {
+                Err(failure) => tr!(fr: format!("Cadres non téléchargés : {failure}"), en: format!("Frames not downloaded: {failure}")),
+                Ok(fetched) if fetched.files.is_empty() => tr!(fr: format!("Pas encore de cadre choisi sur le site pour {} ({}).", fetched.booking.client, day_label(&fetched.booking.start_date)),
+                                                               en: format!("No frame chosen on the website yet for {} ({}).", fetched.booking.client, day_label(&fetched.booking.start_date))),
+                Ok(fetched) => {
+                    let mut done = Vec::new();
+                    let mut failed = Vec::new();
+                    for (portrait, path) in &fetched.files {
+                        let name = if *portrait { tr!(fr: "portrait", en: "portrait") } else { tr!(fr: "paysage", en: "landscape") };
+                        match self.install_frame(path, *portrait) { Ok(_) => done.push(name), Err(error) => failed.push(format!("{name} : {error}")) }
+                        let _ = std::fs::remove_file(path);
+                    }
+                    crate::log::info(format!("Website frames for {}: installed [{}], refused [{}]", fetched.booking.reference, done.join(", "), failed.join(" | ")));
+                    if failed.is_empty() {
+                        tr!(fr: format!("Cadre de {} ({}) installé : {}.", fetched.booking.client, day_label(&fetched.booking.start_date), done.join(" et ")),
+                            en: format!("Frame for {} ({}) installed: {}.", fetched.booking.client, day_label(&fetched.booking.start_date), done.join(" and ")))
+                    } else {
+                        tr!(fr: format!("Cadres de {} : {}", fetched.booking.client, failed.join(" ; ")), en: format!("Frames for {}: {}", fetched.booking.client, failed.join("; ")))
+                    }
+                }
+            };
+        }
+        let ready = self.upload_ready();
+        let fetching = self.upload.frames.is_some();
+        let detail = if ready { tr!(fr: "Cadres paysage et portrait choisis sur le site pour la prochaine location de la borne. Servent aussi au livre d'or.", en: "Landscape and portrait frames chosen on the website for the booth's next booking. Also used by the guest book.") }
+            else { tr!(fr: "Réglez d'abord l'envoi en ligne (adresse et clé, page Données).", en: "Set up online sending first (address and key, Data page).") };
+        row(ui, pal, tr!(fr: "Cadre de l'événement (site)", en: "Event frame (website)"), detail, |ui| {
+            let label = if fetching { tr!(fr: "Téléchargement…", en: "Downloading…") } else { tr!(fr: "Télécharger le cadre", en: "Download the frame") };
+            if btn_enabled(ui, pal, ready && !fetching, label, Btn::Secondary) {
+                let key = self.upload_key().unwrap_or_default();
+                match Server::new(&self.storage.settings.upload_url, &key) {
+                    Err(error) => self.status = error,
+                    Ok(server) => {
+                        let dir = self.storage.root.join("frames");
+                        let (tx, rx) = sync_channel(1);
+                        let wake = ui.ctx().clone();
+                        if std::thread::Builder::new().name("bs-frames".into()).spawn(move || {
+                            let _ = tx.send(fetch_frames(&server, &dir));
+                            wake.request_repaint_after(Duration::from_millis(1));
+                        }).is_ok() { self.upload.frames = Some(rx); }
+                    }
+                }
+            }
+        });
+    }
+
     fn poll_pairing(&mut self) {
         let Some(message) = self.upload.pair.as_ref().and_then(|pair| pair.rx.try_recv().ok()) else { return };
         match message {
@@ -275,7 +335,12 @@ impl Kiosk {
         };
         let sessions = self.storage.root.join("sessions");
         let work = self.storage.root.join("uploads");
-        job.spawn(ctx, move |report, _| Msg::Prepared(upload::prepare(&sessions, &folder, &work, report).map_err(|e| e.to_string())));
+        let frame = self.guestbook_frame();
+        job.spawn(ctx, move |report, _| {
+            // Guest book messages inside the event frame, next to the originals (both are sent).
+            if let Some(frame) = frame { let _ = crate::guestbook::frame_messages(&sessions.join(&folder), &frame, &|d, t| report(Phase::Zip, d as u64, t as u64)); }
+            Msg::Prepared(upload::prepare(&sessions, &folder, &work, report).map_err(|e| e.to_string()))
+        });
         crate::log::info(format!("Upload of event {} started in maintenance", job.folder));
         self.upload.job = Some(job);
     }
@@ -469,4 +534,19 @@ fn qr_code(ui: &mut egui::Ui, width: usize, modules: &[bool], side: f32) {
         let min = rect.min + Vec2::new((x + quiet) * cell, (y + quiet) * cell);
         ui.painter().rect_filled(Rect::from_min_size(min, Vec2::splat(cell + 0.3)), 0.0, Color32::BLACK);
     }
+}
+
+/// Asks the website for the event's frames and saves each PNG as `frames/download-<orientation>.png`.
+fn fetch_frames(server: &Server, dir: &std::path::Path) -> Result<FramesFetched, Failure> {
+    let event = upload::event_frames(server)?;
+    std::fs::create_dir_all(dir).map_err(|error| Failure { code: 0, message: error.to_string() })?;
+    let mut files = Vec::new();
+    for (portrait, link) in [(false, &event.frames.landscape), (true, &event.frames.portrait)] {
+        let Some(link) = link else { continue };
+        let bytes = upload::download_frame(server, link)?;
+        let path = dir.join(if portrait { "download-portrait.png" } else { "download-landscape.png" });
+        crate::durable_file::replace(&path, &bytes).map_err(|error| Failure { code: 0, message: error.to_string() })?;
+        files.push((portrait, path));
+    }
+    Ok(FramesFetched { booking: event.reservation, files })
 }

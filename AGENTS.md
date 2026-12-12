@@ -175,7 +175,7 @@ Accès maintenance dans un scénario : 5 clics rapides en (50, 50) sur le live.
 | `src/log.rs` | Journal sur disque (`BoothSoft/logs/`), fil `bs-log` |
 | `src/watchdog.rs`, `src/bin/boothsoft-guard.rs` | Gardien : relance après plantage ou gel, mode sans échec |
 | `src/devices.rs` | Recherche des caméras et imprimantes (fil dédié) |
-| `src/gallery_upload.rs`, `src/kiosk/admin/upload.rs` | Envoi du ZIP d'un événement au site de l'exploitant (seule sortie réseau, à la main) |
+| `src/gallery_upload.rs`, `src/kiosk/admin/upload.rs` | Envoi du ZIP d'un événement au site de l'exploitant et téléchargement du cadre de l'événement (seules sorties réseau, à la main) |
 | `src/update.rs`, `src/kiosk/admin/update_ui.rs` | Mise à jour en un bouton : version signée Ed25519, remplacement des fichiers, retour arrière (`docs/specs/UPDATES.md`) |
 | `src/bin/` | `boothsoft-bench`, `boothsoft-doctor`, `boothsoft-theme-check` |
 | `themes/` | Seul thème livré : `default` (« Party »), avec un cadre paysage et un cadre portrait |

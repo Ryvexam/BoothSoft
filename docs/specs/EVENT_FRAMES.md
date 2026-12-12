@@ -601,3 +601,26 @@ Scénarios Xvfb (captures à regarder) :
 | Le logo du client sur le cadre ? | Oui, par cadre (`logo_source = "frame"`, fichier `logo.png` du cadre). |
 | Que faire du cadre à la fin de l'événement ? | Rien : il reste dans la bibliothèque, réutilisable ; le cache est élagué seul. |
 | Texte vertical, photo de fond dans le bandeau, plusieurs logos ? | Hors périmètre : importer un PNG fait par un graphiste. |
+
+## 13. Cadre de l'événement depuis le site de l'exploitant (décembre 2026)
+
+Statut : **développé (0.22.0)**. Le cadre se prépare sur le site de l'exploitant (cadre IA
+choisi par le client, retouché dans l'éditeur, ou PNG importé par le gérant), puis la borne
+le récupère :
+
+- Maintenance › Format du tirage › **Cadre de l'événement (site)** → « Télécharger le cadre ».
+  Demande `GET /api/booth/frames` (clé de la borne, la même que pour l'envoi en ligne) : la
+  location en cours ou la prochaine de cette borne, avec ses cadres paysage et portrait
+  choisis ; chaque PNG vient de `GET /api/booth/frames/{id}`.
+- Chaque PNG passe par les mêmes contrôles qu'un import à la main (`install_frame` :
+  format, fenêtre transparente détectée) et devient le cadre paysage ou portrait (3 anciens
+  gardés dans `frames/history/`).
+- Seuls les chemins `/api/booth/frames/…` du site réglé sont suivis, sans redirection : la
+  clé ne part jamais ailleurs. Rien d'automatique : le téléchargement se fait à la main.
+- Pas de cadre choisi sur le site : la borne le dit et garde le sien.
+
+**Livre d'or** : le cadre paysage (fenêtre 16:9, comme la vidéo) habille aussi les
+messages, à l'export et à l'envoi en ligne seulement (jamais pendant l'événement) :
+`guestbook::frame_messages` écrit `message-…-cadre.avi` à côté de l'original (même son, même
+cadence ; les deux sont gardés, comme `photo-01.jpg` et `photo-01-cadre.jpg`).
+

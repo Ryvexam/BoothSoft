@@ -1911,7 +1911,9 @@ impl Kiosk {
                 let (tx, rx) = std::sync::mpsc::sync_channel(1);
                 let total = self.gb_admin.messages.len();
                 let wake = ctx.clone();
+                let frame = self.guestbook_frame();
                 let spawned = std::thread::Builder::new().name("bs-gb-export".into()).spawn(move || {
+                    if let Some(frame) = frame { let _ = crate::guestbook::frame_messages(&event, &frame, &|_, _| {}); }
                     let result = crate::guestbook::export(&event, &target, &|i, _| counter.store(i, std::sync::atomic::Ordering::Relaxed))
                         .map_err(|e| e.to_string());
                     let _ = tx.send(result);
@@ -2002,6 +2004,8 @@ impl Kiosk {
                     if btn(ui, pal, tr!(fr: "Importer un PNG…", en: "Import a PNG…"), Btn::Secondary).clicked() { import = Some(portrait); }
                 });
             }
+            divider(ui, pal);
+            self.website_frames_row(ui, pal);
         });
         self.storage.settings.print_orientation = match choice { 0 => O::Landscape, 1 => O::Portrait, _ => O::Guest };
         if let Some(portrait) = reset {
@@ -2014,14 +2018,24 @@ impl Kiosk {
     fn import_frame(&mut self, portrait: bool) {
         let Some(source) = rfd::FileDialog::new().set_title(if portrait { tr!(fr: "Cadre portrait (PNG 1200×1800)", en: "Portrait frame (PNG 1200×1800)") } else { tr!(fr: "Cadre paysage (PNG 1800×1200)", en: "Landscape frame (PNG 1800×1200)") })
             .add_filter(tr!(fr: "Image PNG", en: "PNG image"), &["png"]).pick_file() else { return };
-        let frame = match compositor::load_print_frame(&source) {
-            Ok(frame) => frame,
-            Err(error) => { self.status = tr!(fr: format!("Cadre refusé : {error}"), en: format!("Frame refused: {error}")); return; }
-        };
+        self.status = match self.install_frame(&source, portrait) { Ok(message) | Err(message) => message };
+    }
+
+    /// Landscape print frame used to frame the guest book messages at export (its window is 16:9).
+    pub(super) fn guestbook_frame(&self) -> Option<std::path::PathBuf> {
+        let settings = &self.storage.settings;
+        let custom = self.storage.root.join("frames").join("landscape.png");
+        let path = if settings.frame_landscape_custom && custom.is_file() { custom } else { std::path::PathBuf::from(&settings.frame_path) };
+        path.is_file().then_some(path)
+    }
+
+    /// Checks a frame PNG and makes it the frame of its orientation (`<data>/frames/`), keeping
+    /// the 3 previous ones in `frames/history/`. Used by the import and by the website download.
+    pub(super) fn install_frame(&mut self, source: &std::path::Path, portrait: bool) -> Result<String, String> {
+        let frame = compositor::load_print_frame(source).map_err(|error| tr!(fr: format!("Cadre refusé : {error}"), en: format!("Frame refused: {error}")))?;
         if frame.portrait() != portrait {
-            self.status = if portrait { tr!(fr: "Ce cadre est en paysage : il faut un PNG plus haut que large.", en: "This frame is landscape: a portrait one must be taller than wide.").into() }
-                else { tr!(fr: "Ce cadre est en portrait : il faut un PNG plus large que haut.", en: "This frame is portrait: a landscape one must be wider than tall.").into() };
-            return;
+            return Err(if portrait { tr!(fr: "Ce cadre est en paysage : il faut un PNG plus haut que large.", en: "This frame is landscape: a portrait one must be taller than wide.").into() }
+                else { tr!(fr: "Ce cadre est en portrait : il faut un PNG plus large que haut.", en: "This frame is portrait: a landscape one must be wider than tall.").into() });
         }
         let dir = self.storage.root.join("frames");
         let name = if portrait { "portrait" } else { "landscape" };
@@ -2037,17 +2051,17 @@ impl Kiosk {
                 old.sort();
                 while old.len() > 3 { let _ = std::fs::remove_file(old.remove(0)); }
             }
-            std::fs::copy(&source, &target).map(|_| ())
+            std::fs::copy(source, &target).map(|_| ())
         })();
         match result {
             Ok(()) => {
                 if portrait { self.storage.settings.frame_portrait_custom = true; } else { self.storage.settings.frame_landscape_custom = true; }
                 self.frame_path_loaded.clear();
                 let w = frame.window;
-                self.status = tr!(fr: format!("Cadre importé : photo {}×{} à ({}, {})", w.width, w.height, w.x, w.y), en: format!("Frame imported: photo {}×{} at ({}, {})", w.width, w.height, w.x, w.y));
                 crate::log::info(format!("Frame imported ({name}): window {}x{} at ({}, {})", w.width, w.height, w.x, w.y));
+                Ok(tr!(fr: format!("Cadre importé : photo {}×{} à ({}, {})", w.width, w.height, w.x, w.y), en: format!("Frame imported: photo {}×{} at ({}, {})", w.width, w.height, w.x, w.y)))
             }
-            Err(error) => self.status = tr!(fr: format!("Import du cadre impossible : {error}"), en: format!("Cannot import the frame: {error}")),
+            Err(error) => Err(tr!(fr: format!("Import du cadre impossible : {error}"), en: format!("Cannot import the frame: {error}"))),
         }
     }
 }
@@ -2217,7 +2231,9 @@ impl Kiosk {
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
         let wake = ctx.clone();
         let name = folder.clone();
+        let frame = self.guestbook_frame();
         let spawned = std::thread::Builder::new().name("bs-event-zip".into()).spawn(move || {
+            if let Some(frame) = frame { let _ = crate::guestbook::frame_messages(&sessions.join(&name), &frame, &|_, _| {}); }
             let result = crate::storage::export_event_zip(&sessions, &name, &target, &|i, _| {
                 counter.store(i, std::sync::atomic::Ordering::Relaxed);
                 wake.request_repaint_after(Duration::from_millis(100));

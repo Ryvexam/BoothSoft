@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-12
+
+### Added
+- Event frame from the operator's website: Maintenance › Print format › « Télécharger le cadre » fetches the landscape and portrait frames chosen for the booth's current or next booking (`GET /api/booth/frames`, booth key) and installs them like an imported PNG (`docs/specs/EVENT_FRAMES.md` § 13).
+- Guest book messages inside the event frame: at export and online sending, each message also gets `message-…-cadre.avi` (landscape frame, same sound), the original is kept (`docs/specs/GUEST_BOOK.md` § 16).
+
 ## [0.21.0] - 2026-12-12
 
 ### Fixed

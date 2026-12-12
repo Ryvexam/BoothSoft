@@ -212,6 +212,54 @@ pub fn ping(server: &Server) -> Result<Ping, Failure> {
     answer(agent().get(&server.url("/api/booth/ping")).set("Authorization", &server.bearer()).call())
 }
 
+/// A frame chosen on the website for the event.
+#[derive(Debug, Clone, Deserialize)]
+pub struct FrameLink {
+    pub id: u64,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct FrameLinks {
+    pub landscape: Option<FrameLink>,
+    pub portrait: Option<FrameLink>,
+}
+
+/// `GET /api/booth/frames`: the booth's current or next booking and its chosen frames.
+#[derive(Debug, Clone, Deserialize)]
+pub struct EventFrames {
+    pub reservation: Booking,
+    pub frames: FrameLinks,
+}
+
+/// Frames chosen on the website for this booth's current or next event (`docs/specs/EVENT_FRAMES.md` § 11).
+pub fn event_frames(server: &Server) -> Result<EventFrames, Failure> {
+    answer(agent().get(&server.url("/api/booth/frames")).set("Authorization", &server.bearer()).call())
+}
+
+/// Largest frame PNG accepted (a 1800×1200 RGBA PNG is a few MB).
+const FRAME_MAX_BYTES: u64 = 40 * 1024 * 1024;
+
+/// Downloads one frame PNG. Only the website's own frame paths are followed: the key never
+/// goes to another address than the one set in maintenance.
+pub fn download_frame(server: &Server, link: &FrameLink) -> Result<Vec<u8>, Failure> {
+    if !link.url.starts_with("/api/booth/frames/") || link.url.contains("..") || link.url.contains("//") {
+        return Err(Failure { code: 0, message: crate::tr!(fr: "Lien de cadre refusé.", en: "Frame link refused.").into() });
+    }
+    match agent().get(&server.url(&link.url)).set("Authorization", &server.bearer()).call() {
+        Ok(response) if response.status() == 200 => {
+            let mut bytes = Vec::new();
+            response.into_reader().take(FRAME_MAX_BYTES + 1).read_to_end(&mut bytes).map_err(|error| Failure {
+                code: 0, message: crate::tr!(fr: format!("Téléchargement coupé : {error}"), en: format!("Download cut: {error}")) })?;
+            if bytes.len() as u64 > FRAME_MAX_BYTES || !bytes.starts_with(b"\x89PNG") {
+                return Err(Failure { code: 200, message: crate::tr!(fr: "Le site n'a pas envoyé un PNG.", en: "The website did not send a PNG.").into() });
+            }
+            Ok(bytes)
+        }
+        other => answer::<serde_json::Value>(other).and_then(|_| Err(Failure { code: 0, message: crate::tr!(fr: "Réponse inattendue du site.", en: "Unexpected answer from the website.").into() })),
+    }
+}
+
 /// Zips the event (`storage::export_event_zip`) into `work_dir`, then hashes it.
 /// `progress(done, total)` counts files, then megabytes.
 pub fn prepare(sessions: &Path, folder: &str, work_dir: &Path, progress: &dyn Fn(Phase, u64, u64)) -> io::Result<Prepared> {
