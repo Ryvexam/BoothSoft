@@ -19,10 +19,13 @@ jamais à ces fichiers.
 - Live de l'appareil, photo en pleine résolution transférée à l'ordinateur (JPEG de
   l'appareil gardé tel quel comme original). Taille : `BOOTHSOFT_CANON_SIZE` = `S1`
   (défaut, 2976×1984), `M`, `L` ou `keep`.
-- **Mise au point** : sur les visages (mode live « visage », si l'appareil l'offre), lancée
-  **2 s avant la photo** pendant le décompte (les invités sont en place), arrêtée 1,5 s plus
-  tard ; la photo est prise sans refaire le point, donc sans délai. L'objectif doit être sur
-  **AF**. `BOOTHSOFT_CANON_AF=1` refait en plus le point au déclenchement (plus lent).
+- **Mise au point** : par défaut, celle réglée **une fois sur l'appareil** (objectif sur
+  **MF** : faire le point sur une personne à la place des invités, puis passer en MF). En
+  option (Maintenance › Caméra › « Mise au point automatique », désactivée par défaut) :
+  autofocus live sur les visages lancé 2 s avant la photo, arrêté 1,5 s plus tard, photo
+  prise sans refaire le point. Dans une salle sombre (ISO 1600 et plus), l'autofocus live du
+  2000D cherche et peut laisser la photo floue : le garder désactivé.
+  `BOOTHSOFT_CANON_AF=1` refait en plus le point au déclenchement (plus lent).
 - **Netteté** : en salle sombre l'ISO monte (1250+) et le lissage anti-bruit de l'appareil
   adoucit les détails. Éclairer la scène et régler « Réduction du bruit en ISO élevé » sur
   *Faible* dans le menu de l'appareil.

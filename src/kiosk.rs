@@ -1240,7 +1240,7 @@ impl Kiosk {
         let elapsed = self.shot_started.map(|start| start.elapsed()).unwrap_or(Duration::from_secs(countdown));
         let remaining = countdown.saturating_sub(elapsed.as_secs());
         // Two seconds before the photo: the camera focuses on the guests, standing still by now.
-        if self.shot_started.is_some() && remaining <= 2 && !self.focus_sent && !self.storage.settings.demo_mode {
+        if self.shot_started.is_some() && remaining <= 2 && !self.focus_sent && !self.storage.settings.demo_mode && self.storage.settings.camera_autofocus {
             self.focus_sent = true;
             self.camera.send(CameraCommand::Focus);
         }

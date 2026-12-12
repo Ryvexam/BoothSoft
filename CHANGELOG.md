@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## [0.24.1] - 2026-12-12
+
+### Fixed
+- Blurred photos in a dim room: the countdown autofocus (0.21.0) hunted in the dark and could leave the lens out of focus. It is now an option, off by default (Maintenance › Camera › « Mise au point automatique »); by default the focus set once on the camera is kept (`docs/CANON.md`).
+
 ## [0.24.0] - 2026-12-12
 
 ### Added

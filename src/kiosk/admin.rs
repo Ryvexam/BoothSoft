@@ -1507,6 +1507,14 @@ impl Kiosk {
                     if stepper(ui, pal, &mut value, -9, 9, 1, brightness_label) { self.storage.settings.brightness = value as i8; }
                 });
             }
+            if !self.storage.settings.demo_mode {
+                divider(ui, pal);
+                row(ui, pal, tr!(fr: "Mise au point automatique", en: "Autofocus"),
+                    tr!(fr: "2 s avant la photo. À éviter dans une salle sombre (l'appareil cherche et peut rater). Désactivé : réglez le point une fois sur l'appareil, objectif sur MF.",
+                        en: "2 s before the photo. Avoid in a dark room (the camera hunts and can miss). Off: set the focus once on the camera, lens on MF."), |ui| {
+                    toggle(ui, pal, &mut self.storage.settings.camera_autofocus);
+                });
+            }
             divider(ui, pal);
             row(ui, pal, tr!(fr: "Mode démo", en: "Demo mode"), tr!(fr: "Photos de démonstration, sans caméra branchée.", en: "Demo photos, no camera plugged in."), |ui| {
                 toggle(ui, pal, &mut self.storage.settings.demo_mode);
