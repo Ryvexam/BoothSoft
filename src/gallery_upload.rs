@@ -248,15 +248,18 @@ struct SiteEventBody {
     start_date: String,
     #[serde(rename = "endDate")]
     end_date: String,
+    #[serde(default)]
+    frames: FrameLinks,
 }
 
 #[derive(Debug, Deserialize)]
 struct SiteEventsBody { events: Vec<SiteEventBody> }
 
-/// « Synchroniser » : this booth's current and coming bookings on the website.
-pub fn site_events(server: &Server) -> Result<Vec<crate::model::SiteEvent>, Failure> {
+/// « Synchroniser » : this booth's current and coming bookings on the website, with the
+/// frames chosen for each.
+pub fn site_events(server: &Server) -> Result<Vec<(crate::model::SiteEvent, FrameLinks)>, Failure> {
     let body: SiteEventsBody = answer(agent().get(&server.url("/api/booth/events")).set("Authorization", &server.bearer()).call())?;
-    Ok(body.events.into_iter().map(|e| crate::model::SiteEvent { reference: e.reference, name: e.name, start_date: e.start_date, end_date: e.end_date }).collect())
+    Ok(body.events.into_iter().map(|e| (crate::model::SiteEvent { reference: e.reference, name: e.name, start_date: e.start_date, end_date: e.end_date }, e.frames)).collect())
 }
 
 /// Largest frame PNG accepted (a 1800×1200 RGBA PNG is a few MB).
@@ -472,8 +475,25 @@ pub fn qr_modules(text: &str) -> Option<(usize, Vec<bool>)> {
     Some((width, code.to_colors().into_iter().map(|c| c == qrcode::Color::Dark).collect()))
 }
 
+/// Frame of a website booking on disk: `<data>/frames/events/<reference>/landscape.png` or
+/// `portrait.png`. `None` for a reference that is not a plain `DB-…` code.
+pub fn event_frame_file(data_root: &Path, reference: &str, portrait: bool) -> Option<PathBuf> {
+    let valid = !reference.is_empty() && reference.len() <= 20 && reference.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    valid.then(|| data_root.join("frames").join("events").join(reference).join(if portrait { "portrait.png" } else { "landscape.png" }))
+}
+
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn event_frames_live_in_their_booking_folder() {
+        let root = std::path::Path::new("/data");
+        assert_eq!(event_frame_file(root, "DB-2M5ANC", true).unwrap(), root.join("frames").join("events").join("DB-2M5ANC").join("portrait.png"));
+        assert!(event_frame_file(root, "../x", false).is_none());
+        assert!(event_frame_file(root, "", false).is_none());
+    }
+
     use super::*;
 
     #[test]

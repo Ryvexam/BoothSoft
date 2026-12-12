@@ -765,10 +765,14 @@ impl Kiosk {
         use crate::model::PrintOrientation as O;
         let settings = &self.storage.settings;
         let frames_dir = self.storage.root.join("frames");
-        let landscape = if settings.frame_landscape_custom && frames_dir.join("landscape.png").is_file() {
+        // The current event's own frames (chosen on the website) come first.
+        let event = self.current_event();
+        let event_frame = |portrait: bool| crate::gallery_upload::event_frame_file(&self.storage.root, &event.reference, portrait)
+            .filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned());
+        let landscape = if let Some(path) = event_frame(false) { path } else if settings.frame_landscape_custom && frames_dir.join("landscape.png").is_file() {
             frames_dir.join("landscape.png").to_string_lossy().into_owned()
         } else { settings.frame_path.clone() };
-        let portrait = if settings.frame_portrait_custom && frames_dir.join("portrait.png").is_file() {
+        let portrait = if let Some(path) = event_frame(true) { path } else if settings.frame_portrait_custom && frames_dir.join("portrait.png").is_file() {
             frames_dir.join("portrait.png").to_string_lossy().into_owned()
         } else {
             theme::active().and_then(|t| t.frame_portrait.clone()).map(|p| p.to_string_lossy().into_owned())

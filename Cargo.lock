@@ -345,7 +345,7 @@ dependencies = [
 
 [[package]]
 name = "boothsoft"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "ab_glyph",
  "bcrypt",

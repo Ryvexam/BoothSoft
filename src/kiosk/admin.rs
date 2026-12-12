@@ -821,6 +821,7 @@ impl Kiosk {
         self.render_delete_event_dialog(ui.ctx(), full, &pal);
         self.render_message_dialogs(ui.ctx(), full, &pal);
         self.render_disk_delete_dialog(ui.ctx(), full, &pal);
+        self.render_frame_preview(ui.ctx(), full, &pal);
         self.render_upload_dialog(ui.ctx(), full, &pal);
         // Microphone test and playback live only on their own page.
         if self.admin_section != AdminSection::GuestBook { self.gb_admin.test_mic = None; }
@@ -1191,6 +1192,8 @@ impl Kiosk {
         let mut remove = None;
         let mut download: Option<String> = None;
         let mut activate: Option<String> = None;
+        let mut preview: Option<(String, String)> = None;
+        let root = self.storage.root.clone();
         let show_past_id = egui::Id::new("planning-show-past");
         let mut show_past = ui.ctx().data(|d| d.get_temp::<bool>(show_past_id)).unwrap_or(false);
         let active = self.storage.settings.active_event.clone();
@@ -1226,9 +1229,17 @@ impl Kiosk {
                 row(ui, pal, tr!(fr: "Date", en: "Date"), &until, |ui| { date_stepper(ui, pal, &mut event.date); });
                 if !event.reference.is_empty() {
                     let reference = event.reference.clone();
-                    row(ui, pal, tr!(fr: "Location du site", en: "Website booking"), &reference, |ui| {
+                    let has = |portrait: bool| crate::gallery_upload::event_frame_file(&root, &reference, portrait).is_some_and(|p| p.is_file());
+                    let frames = match (has(false), has(true)) {
+                        (false, false) => tr!(fr: format!("{reference} · pas encore de cadre (synchronisez)"), en: format!("{reference} · no frame yet (sync)")),
+                        (l, p) => tr!(fr: format!("{reference} · cadre paysage {} · portrait {}", if l { "✓" } else { "—" }, if p { "✓" } else { "—" }),
+                                      en: format!("{reference} · landscape frame {} · portrait {}", if l { "✓" } else { "—" }, if p { "✓" } else { "—" })),
+                    };
+                    let event_name = event.name.clone();
+                    row(ui, pal, tr!(fr: "Cadres du site", en: "Website frames"), &frames, |ui| {
                         let busy = downloading.is_some();
-                        let label = if downloading.as_deref() == Some(reference.as_str()) { tr!(fr: "Téléchargement…", en: "Downloading…") } else { tr!(fr: "Télécharger les cadres", en: "Download the frames") };
+                        if (has(false) || has(true)) && btn(ui, pal, tr!(fr: "Aperçu", en: "Preview"), Btn::Primary).clicked() { preview = Some((reference.clone(), event_name.clone())); }
+                        let label = if downloading.as_deref() == Some(reference.as_str()) { tr!(fr: "Téléchargement…", en: "Downloading…") } else { tr!(fr: "Mettre à jour", en: "Update") };
                         if btn_enabled(ui, pal, ready && !busy, label, Btn::Secondary) { download = Some(reference.clone()); }
                     });
                 }
@@ -1257,6 +1268,7 @@ impl Kiosk {
         });
         if remove.is_some() { self.pending_event_delete = remove; }
         if let Some(reference) = download { self.start_frames_download(ui.ctx(), Some(reference)); }
+        if let Some((reference, name)) = preview { self.start_frame_preview(ui.ctx(), &reference, &name); }
         ui.ctx().data_mut(|d| d.insert_temp(show_past_id, show_past));
         if let Some(folder) = activate {
             crate::log::info(format!("Event chosen by hand in maintenance: {folder}"));
@@ -1969,7 +1981,7 @@ impl Kiosk {
                 let (tx, rx) = std::sync::mpsc::sync_channel(1);
                 let total = self.gb_admin.messages.len();
                 let wake = ctx.clone();
-                let frame = self.guestbook_frame();
+                let frame = self.guestbook_frame(&selected);
                 let spawned = std::thread::Builder::new().name("bs-gb-export".into()).spawn(move || {
                     if let Some(frame) = frame { let _ = crate::guestbook::frame_messages(&event, &frame, &|_, _| {}); }
                     let result = crate::guestbook::export(&event, &target, &|i, _| counter.store(i, std::sync::atomic::Ordering::Relaxed))
@@ -2080,8 +2092,12 @@ impl Kiosk {
     }
 
     /// Landscape print frame used to frame the guest book messages at export (its window is 16:9).
-    pub(super) fn guestbook_frame(&self) -> Option<std::path::PathBuf> {
+    pub(super) fn guestbook_frame(&self, folder: &str) -> Option<std::path::PathBuf> {
         let settings = &self.storage.settings;
+        // The event's own frame when it came from the website.
+        let event = settings.events.iter().find(|e| e.folder() == folder && !e.reference.is_empty())
+            .and_then(|e| crate::gallery_upload::event_frame_file(&self.storage.root, &e.reference, false)).filter(|p| p.is_file());
+        if event.is_some() { return event; }
         let custom = self.storage.root.join("frames").join("landscape.png");
         let path = if settings.frame_landscape_custom && custom.is_file() { custom } else { std::path::PathBuf::from(&settings.frame_path) };
         path.is_file().then_some(path)
@@ -2289,7 +2305,7 @@ impl Kiosk {
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
         let wake = ctx.clone();
         let name = folder.clone();
-        let frame = self.guestbook_frame();
+        let frame = self.guestbook_frame(&folder);
         let spawned = std::thread::Builder::new().name("bs-event-zip".into()).spawn(move || {
             if let Some(frame) = frame { let _ = crate::guestbook::frame_messages(&sessions.join(&name), &frame, &|_, _| {}); }
             let result = crate::storage::export_event_zip(&sessions, &name, &target, &|i, _| {

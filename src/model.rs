@@ -117,12 +117,16 @@ pub struct EventSlot {
     /// « Synchroniser » ; empty for an event made on the booth.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub reference: String,
+    /// The booking's name on the website at the last sync: a name changed on the booth is
+    /// kept until the website's own name changes.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub site_name: String,
 }
 
 impl Default for EventSlot {
     fn default() -> Self {
         Self { name: crate::tr!(fr: "Nouvel événement", en: "New event").into(), date: chrono::Local::now().date_naive().format("%Y-%m-%d").to_string(),
-            start: "14:00".into(), end: "02:00".into(), end_date: String::new(), reference: String::new() }
+            start: "14:00".into(), end: "02:00".into(), end_date: String::new(), reference: String::new(), site_name: String::new() }
     }
 }
 
@@ -140,7 +144,8 @@ pub struct SiteEvent {
 pub struct SyncReport { pub added: usize, pub updated: usize, pub removed: usize }
 
 /// Brings the website's bookings into the planning. A booking already there (same
-/// reference) gets its name and dates; hours set on the booth are kept. A new one becomes
+/// reference) gets its dates, and its name when the website's name changed (a name set on
+/// the booth is kept); hours set on the booth are kept. A new one becomes
 /// an event from 10:00 on its first day to 12:00 on its last (rental pick-up to return).
 /// An event that came from the website and is no longer listed there (cancelled, moved to
 /// another booth) is removed if it has not started; events made on the booth are never touched.
@@ -153,17 +158,20 @@ pub fn merge_site_events(events: &mut Vec<EventSlot>, site: &[SiteEvent], now: N
         let name: String = booking.name.trim().chars().take(80).collect();
         match events.iter_mut().find(|e| e.reference == booking.reference) {
             Some(slot) => {
-                let changed = slot.name != name || slot.date != booking.start_date || slot.end_date != end_date;
+                // Synced before names were tracked: a different name was set on the booth.
+                if slot.site_name.is_empty() { slot.site_name = name.clone(); }
+                let renamed_on_site = slot.site_name != name;
+                let changed = renamed_on_site || slot.date != start.format("%Y-%m-%d").to_string() || slot.end_date != end_date;
                 if changed {
-                    slot.name = name;
+                    if renamed_on_site { slot.name = name.clone(); slot.site_name = name; }
                     slot.date = start.format("%Y-%m-%d").to_string();
                     slot.end_date = end_date;
                     report.updated += 1;
                 }
             }
             None => {
-                events.push(EventSlot { name, date: start.format("%Y-%m-%d").to_string(), start: "10:00".into(), end: "12:00".into(),
-                    end_date, reference: booking.reference.clone() });
+                events.push(EventSlot { name: name.clone(), date: start.format("%Y-%m-%d").to_string(), start: "10:00".into(), end: "12:00".into(),
+                    end_date, reference: booking.reference.clone(), site_name: name });
                 report.added += 1;
             }
         }
@@ -215,6 +223,9 @@ pub struct CurrentEvent {
     pub folder: String,
     /// End of the scheduled slot; `None` for the default event.
     pub until: Option<NaiveDateTime>,
+    /// Website booking (`DB-…`) of the event, empty for an event made on the booth: its
+    /// frames are in `frames/events/<reference>/`.
+    pub reference: String,
 }
 
 /// Lowercase ASCII slug for folder names: accents dropped, never empty, ≤ 60 chars.
@@ -346,12 +357,12 @@ impl Settings {
         // Chosen by hand: wins over the schedule, at least for the next day.
         if let Some(slot) = self.events.iter().find(|slot| !self.active_event.is_empty() && slot.folder() == self.active_event) {
             let until = slot.window().1.max(now + chrono::Duration::days(1));
-            return CurrentEvent { name: slot.name.clone(), folder: slot.folder(), until: Some(until) };
+            return CurrentEvent { name: slot.name.clone(), folder: slot.folder(), until: Some(until), reference: slot.reference.clone() };
         }
         if let Some(slot) = self.events.iter().find(|slot| slot.contains(now)) {
-            return CurrentEvent { name: slot.name.clone(), folder: slot.folder(), until: Some(slot.window().1) };
+            return CurrentEvent { name: slot.name.clone(), folder: slot.folder(), until: Some(slot.window().1), reference: slot.reference.clone() };
         }
-        CurrentEvent { name: self.event_name.clone(), folder: slug(&self.event_name), until: None }
+        CurrentEvent { name: self.event_name.clone(), folder: slug(&self.event_name), until: None, reference: String::new() }
     }
 
     /// Photos taken in one burst (1 when burst mode is off).
@@ -469,6 +480,15 @@ mod theme_setting_tests {
         assert_eq!(merge_site_events(&mut events, &renamed, now).updated, 1);
         let noel = events.iter().find(|e| e.reference == "DB-2M5ANC").unwrap();
         assert_eq!((noel.name.as_str(), noel.start.as_str()), ("Noël", "16:00"));
+        // Renamed on the booth: kept while the website's name stays the same.
+        events.iter_mut().find(|e| e.reference == "DB-2M5ANC").unwrap().name = "Noël 2026".into();
+        assert_eq!(merge_site_events(&mut events, &renamed, now).updated, 0);
+        assert_eq!(events.iter().find(|e| e.reference == "DB-2M5ANC").unwrap().name, "Noël 2026");
+        // Synced before names were tracked, and renamed on the booth: kept too.
+        let slot = events.iter_mut().find(|e| e.reference == "DB-2M5ANC").unwrap();
+        slot.site_name.clear();
+        merge_site_events(&mut events, &renamed, now);
+        assert_eq!(events.iter().find(|e| e.reference == "DB-2M5ANC").unwrap().name, "Noël 2026");
     }
 
 

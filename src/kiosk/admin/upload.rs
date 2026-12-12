@@ -24,14 +24,28 @@ pub struct UploadAdmin {
     frames: Option<Receiver<Result<FramesFetched, Failure>>>,
     /// Booking whose frames are being downloaded (`None`: the next one).
     frames_for: Option<String>,
+    /// « Aperçu » of an event's frames over a photo.
+    preview: Option<FramePreview>,
     /// « Synchroniser » in progress.
-    sync: Option<Receiver<Result<Vec<crate::model::SiteEvent>, Failure>>>,
+    sync: Option<Receiver<Result<SyncResult, Failure>>>,
 }
 
-/// Frames fetched from the website, written next to the frames folder, not installed yet.
+/// « Synchroniser » : the bookings, the number of frame files updated, the refusals.
+type SyncResult = (Vec<crate::model::SiteEvent>, usize, Vec<String>);
+
+/// Preview of an event's frames: computed on a worker thread, then shown in a dialog.
+struct FramePreview {
+    name: String,
+    rx: Option<Receiver<Vec<(bool, egui::ColorImage)>>>,
+    textures: Vec<(bool, egui::TextureHandle)>,
+}
+
+/// Frames of one booking brought up to date in `frames/events/<reference>/`.
 struct FramesFetched {
     booking: upload::Booking,
-    files: Vec<(bool, std::path::PathBuf)>,
+    /// Orientations present now (landscape, portrait).
+    present: (bool, bool),
+    changed: usize,
 }
 
 /// QR code modules: width and dark cells.
@@ -206,12 +220,15 @@ impl Kiosk {
             self.upload.sync = None;
             self.status = match result {
                 Err(failure) => tr!(fr: format!("Synchronisation impossible : {failure}"), en: format!("Sync failed: {failure}")),
-                Ok(site) => {
+                Ok((site, frames, refused)) => {
                     let now = chrono::Local::now().naive_local();
                     let report = crate::model::merge_site_events(&mut self.storage.settings.events, &site, now);
-                    crate::log::info(format!("Site sync: {} bookings, {} added, {} updated, {} removed", site.len(), report.added, report.updated, report.removed));
-                    tr!(fr: format!("Synchronisé : {} location(s) sur le site, {} ajoutée(s), {} mise(s) à jour, {} retirée(s). Pensez à enregistrer.", site.len(), report.added, report.updated, report.removed),
-                        en: format!("Synced: {} booking(s) on the website, {} added, {} updated, {} removed. Remember to save.", site.len(), report.added, report.updated, report.removed))
+                    self.frame_path_loaded.clear();
+                    crate::log::info(format!("Site sync: {} bookings, {} added, {} updated, {} removed, {} frame file(s) updated, refused [{}]", site.len(), report.added, report.updated, report.removed, frames, refused.join(" | ")));
+                    let mut message = tr!(fr: format!("Synchronisé : {} location(s), {} ajoutée(s), {} mise(s) à jour, {} retirée(s), {} cadre(s) téléchargé(s). Pensez à enregistrer.", site.len(), report.added, report.updated, report.removed, frames),
+                        en: format!("Synced: {} booking(s), {} added, {} updated, {} removed, {} frame(s) downloaded. Remember to save.", site.len(), report.added, report.updated, report.removed, frames));
+                    if !refused.is_empty() { message.push_str(&tr!(fr: format!(" Refusé : {}", refused.join(" ; ")), en: format!(" Refused: {}", refused.join("; ")))); }
+                    message
                 }
             };
         }
@@ -222,8 +239,20 @@ impl Kiosk {
             if let Some(server) = self.site_server() {
                 let (tx, rx) = sync_channel(1);
                 let wake = ui.ctx().clone();
+                let root = self.storage.root.clone();
                 if std::thread::Builder::new().name("bs-site-sync".into()).spawn(move || {
-                    let _ = tx.send(upload::site_events(&server));
+                    // The planning, then each booking's frames (only those that changed).
+                    let result = upload::site_events(&server).map(|events| {
+                        let (mut changed, mut refused) = (0, Vec::new());
+                        for (event, links) in &events {
+                            match sync_event_frames(&server, &root, &event.reference, links) {
+                                Ok((n, _)) => changed += n,
+                                Err(failure) => refused.push(format!("{} : {failure}", event.name)),
+                            }
+                        }
+                        (events.into_iter().map(|(event, _)| event).collect(), changed, refused)
+                    });
+                    let _ = tx.send(result);
                     wake.request_repaint_after(Duration::from_millis(1));
                 }).is_ok() { self.upload.sync = Some(rx); }
             }
@@ -245,14 +274,71 @@ impl Kiosk {
     pub(super) fn start_frames_download(&mut self, ctx: &egui::Context, reference: Option<String>) {
         if self.upload.frames.is_some() { return; }
         let Some(server) = self.site_server() else { return };
-        let dir = self.storage.root.join("frames");
+        let root = self.storage.root.clone();
         let (tx, rx) = sync_channel(1);
         let wake = ctx.clone();
         let wanted = reference.clone();
         if std::thread::Builder::new().name("bs-frames".into()).spawn(move || {
-            let _ = tx.send(fetch_frames(&server, &dir, wanted.as_deref()));
+            let _ = tx.send(fetch_frames(&server, &root, wanted.as_deref()));
             wake.request_repaint_after(Duration::from_millis(1));
         }).is_ok() { self.upload.frames = Some(rx); self.upload.frames_for = reference; }
+    }
+
+    /// Planning › « Aperçu » : the event's frames over the last photo taken (or a test image).
+    pub(super) fn start_frame_preview(&mut self, ctx: &egui::Context, reference: &str, name: &str) {
+        let files: Vec<(bool, std::path::PathBuf)> = [false, true].into_iter()
+            .filter_map(|portrait| upload::event_frame_file(&self.storage.root, reference, portrait).filter(|p| p.is_file()).map(|p| (portrait, p))).collect();
+        if files.is_empty() {
+            self.status = tr!(fr: "Pas encore de cadre pour cet événement : synchronisez ou téléchargez les cadres.", en: "No frame for this event yet: sync or download the frames.").into();
+            return;
+        }
+        let sessions = self.storage.root.join("sessions");
+        let (tx, rx) = sync_channel(1);
+        let wake = ctx.clone();
+        if std::thread::Builder::new().name("bs-frame-preview".into()).spawn(move || {
+            let photo = latest_photo(&sessions).unwrap_or_else(crate::camera::demo_frame);
+            let images = files.iter().filter_map(|(portrait, path)| {
+                let frame = crate::compositor::load_print_frame(path).ok()?;
+                let print = crate::compositor::compose(&photo, Some(&frame));
+                let small = crate::compositor::fit_within(&print, 900).unwrap_or(print);
+                Some((*portrait, egui::ColorImage::from_rgb([small.width() as usize, small.height() as usize], small.as_raw())))
+            }).collect();
+            let _ = tx.send(images);
+            wake.request_repaint_after(Duration::from_millis(1));
+        }).is_ok() {
+            self.upload.preview = Some(FramePreview { name: name.to_owned(), rx: Some(rx), textures: Vec::new() });
+        }
+    }
+
+    /// The preview dialog, over the maintenance page.
+    pub(super) fn render_frame_preview(&mut self, ctx: &egui::Context, full: Rect, pal: &Pal) {
+        let Some(preview) = self.upload.preview.as_mut() else { return };
+        if let Some(images) = preview.rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            preview.rx = None;
+            preview.textures = images.into_iter().map(|(portrait, image)| (portrait, ctx.load_texture(if portrait { "frame-preview-portrait" } else { "frame-preview-landscape" }, image, egui::TextureOptions::LINEAR))).collect();
+        }
+        let mut close = false;
+        let outside = modal(ctx, "frame-preview", full, pal, (full.width() - 80.0).min(1100.0), |ui| {
+            ui.label(RichText::new(tr!(fr: format!("Aperçu du tirage · {}", preview.name), en: format!("Print preview · {}", preview.name))).font(ui::display(26.0)).color(pal.ink));
+            ui.label(text(tr!(fr: "Cadres du site sur la dernière photo prise (ou une image de test).", en: "Website frames over the last photo taken (or a test image)."), 14.0, pal.muted));
+            ui.add_space(10.0);
+            if preview.rx.is_some() {
+                ui.label(text(tr!(fr: "Préparation…", en: "Preparing…"), 16.0, pal.muted));
+            } else {
+                let height = (full.height() - 300.0).clamp(240.0, 460.0);
+                ui.horizontal(|ui| {
+                    for (_, texture) in &preview.textures {
+                        let size = texture.size_vec2();
+                        ui.add(egui::Image::new(texture).fit_to_exact_size(Vec2::new(size.x * height / size.y, height)).corner_radius(8));
+                        ui.add_space(12.0);
+                    }
+                });
+            }
+            ui.add_space(14.0);
+            if ui.add(egui::Button::new(strong(tr!(fr: "Fermer", en: "Close"), 16.0, pal.ink)).fill(pal.surface)
+                .stroke(Stroke::new(1.0_f32, ui::alpha(pal.ink, 60))).corner_radius(12).min_size(Vec2::new(150.0, 54.0))).clicked() { close = true; }
+        });
+        if close || outside { self.upload.preview = None; }
     }
 
     /// Booking whose frames are downloading right now (`Some("")`: the next one).
@@ -267,22 +353,16 @@ impl Kiosk {
             self.upload.frames_for = None;
             self.status = match result {
                 Err(failure) => tr!(fr: format!("Cadres non téléchargés : {failure}"), en: format!("Frames not downloaded: {failure}")),
-                Ok(fetched) if fetched.files.is_empty() => tr!(fr: format!("Pas encore de cadre choisi sur le site pour {} ({}).", fetched.booking.client, day_label(&fetched.booking.start_date)),
-                                                               en: format!("No frame chosen on the website yet for {} ({}).", fetched.booking.client, day_label(&fetched.booking.start_date))),
                 Ok(fetched) => {
-                    let mut done = Vec::new();
-                    let mut failed = Vec::new();
-                    for (portrait, path) in &fetched.files {
-                        let name = if *portrait { tr!(fr: "portrait", en: "portrait") } else { tr!(fr: "paysage", en: "landscape") };
-                        match self.install_frame(path, *portrait) { Ok(_) => done.push(name), Err(error) => failed.push(format!("{name} : {error}")) }
-                        let _ = std::fs::remove_file(path);
-                    }
-                    crate::log::info(format!("Website frames for {}: installed [{}], refused [{}]", fetched.booking.reference, done.join(", "), failed.join(" | ")));
-                    if failed.is_empty() {
-                        tr!(fr: format!("Cadre de {} ({}) installé : {}.", fetched.booking.client, day_label(&fetched.booking.start_date), done.join(" et ")),
-                            en: format!("Frame for {} ({}) installed: {}.", fetched.booking.client, day_label(&fetched.booking.start_date), done.join(" and ")))
+                    self.frame_path_loaded.clear();
+                    crate::log::info(format!("Website frames for {}: {} file(s) updated, landscape {}, portrait {}", fetched.booking.reference, fetched.changed, fetched.present.0, fetched.present.1));
+                    let has = |b: bool| if b { "✓" } else { "—" };
+                    if !fetched.present.0 && !fetched.present.1 {
+                        tr!(fr: format!("Pas encore de cadre choisi sur le site pour {} ({}).", fetched.booking.client, day_label(&fetched.booking.start_date)),
+                            en: format!("No frame chosen on the website yet for {} ({}).", fetched.booking.client, day_label(&fetched.booking.start_date)))
                     } else {
-                        tr!(fr: format!("Cadres de {} : {}", fetched.booking.client, failed.join(" ; ")), en: format!("Frames for {}: {}", fetched.booking.client, failed.join("; ")))
+                        tr!(fr: format!("Cadres de {} ({}) à jour : paysage {}, portrait {}. Utilisés pendant cet événement.", fetched.booking.reference, day_label(&fetched.booking.start_date), has(fetched.present.0), has(fetched.present.1)),
+                            en: format!("Frames of {} ({}) up to date: landscape {}, portrait {}. Used during this event.", fetched.booking.reference, day_label(&fetched.booking.start_date), has(fetched.present.0), has(fetched.present.1)))
                     }
                 }
             };
@@ -393,7 +473,7 @@ impl Kiosk {
         };
         let sessions = self.storage.root.join("sessions");
         let work = self.storage.root.join("uploads");
-        let frame = self.guestbook_frame();
+        let frame = self.guestbook_frame(&job.folder);
         job.spawn(ctx, move |report, _| {
             // Guest book messages inside the event frame, next to the originals (both are sent).
             if let Some(frame) = frame { let _ = crate::guestbook::frame_messages(&sessions.join(&folder), &frame, &|d, t| report(Phase::Zip, d as u64, t as u64)); }
@@ -594,17 +674,73 @@ fn qr_code(ui: &mut egui::Ui, width: usize, modules: &[bool], side: f32) {
     }
 }
 
-/// Asks the website for the event's frames and saves each PNG as `frames/download-<orientation>.png`.
-fn fetch_frames(server: &Server, dir: &std::path::Path, reference: Option<&str>) -> Result<FramesFetched, Failure> {
+/// Asks the website for one booking's frames (or the next booking's) and brings
+/// `frames/events/<reference>/` up to date.
+fn fetch_frames(server: &Server, root: &std::path::Path, reference: Option<&str>) -> Result<FramesFetched, Failure> {
     let event = upload::event_frames(server, reference)?;
-    std::fs::create_dir_all(dir).map_err(|error| Failure { code: 0, message: error.to_string() })?;
-    let mut files = Vec::new();
-    for (portrait, link) in [(false, &event.frames.landscape), (true, &event.frames.portrait)] {
-        let Some(link) = link else { continue };
-        let bytes = upload::download_frame(server, link)?;
-        let path = dir.join(if portrait { "download-portrait.png" } else { "download-landscape.png" });
-        crate::durable_file::replace(&path, &bytes).map_err(|error| Failure { code: 0, message: error.to_string() })?;
-        files.push((portrait, path));
+    let (changed, present) = sync_event_frames(server, root, &event.reservation.reference, &event.frames)?;
+    Ok(FramesFetched { booking: event.reservation, present, changed })
+}
+
+/// Downloads the frames of a booking that changed on the website (ids kept in `ids.txt`),
+/// checks each PNG like an imported frame, and removes a frame no longer chosen.
+/// Returns how many files changed and which orientations are there now.
+pub(super) fn sync_event_frames(server: &Server, root: &std::path::Path, reference: &str, links: &upload::FrameLinks) -> Result<(usize, (bool, bool)), Failure> {
+    let fail = |message: String| Failure { code: 0, message };
+    let landscape = upload::event_frame_file(root, reference, false).ok_or_else(|| fail(tr!(fr: "Référence de location invalide.", en: "Invalid booking reference.").into()))?;
+    let dir = landscape.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+    std::fs::create_dir_all(&dir).map_err(|e| fail(e.to_string()))?;
+    let ids_path = dir.join("ids.txt");
+    let mut ids: Vec<(String, u64)> = std::fs::read_to_string(&ids_path).unwrap_or_default().lines()
+        .filter_map(|l| l.split_once('=')).filter_map(|(k, v)| v.trim().parse().ok().map(|v| (k.trim().to_string(), v))).collect();
+    let mut changed = 0;
+    for (portrait, link) in [(false, &links.landscape), (true, &links.portrait)] {
+        let name = if portrait { "portrait" } else { "landscape" };
+        let file = dir.join(format!("{name}.png"));
+        let known = ids.iter().find(|(k, _)| k == name).map(|(_, v)| *v);
+        match link {
+            Some(link) if known == Some(link.id) && file.is_file() => {}
+            Some(link) => {
+                let bytes = upload::download_frame(server, link)?;
+                let tmp = dir.join(format!("{name}.download.png"));
+                std::fs::write(&tmp, &bytes).map_err(|e| fail(e.to_string()))?;
+                let checked = crate::compositor::load_print_frame(&tmp);
+                let result = match checked {
+                    Ok(frame) if frame.portrait() == portrait => crate::durable_file::replace(&file, &bytes).map_err(|e| fail(e.to_string())),
+                    Ok(_) => Err(fail(tr!(fr: format!("cadre {name} dans le mauvais sens"), en: format!("{name} frame in the wrong orientation")))),
+                    Err(error) => Err(fail(tr!(fr: format!("cadre {name} refusé : {error}"), en: format!("{name} frame refused: {error}")))),
+                };
+                let _ = std::fs::remove_file(&tmp);
+                result?;
+                ids.retain(|(k, _)| k != name);
+                ids.push((name.to_string(), link.id));
+                changed += 1;
+            }
+            None => {
+                if file.is_file() { let _ = std::fs::remove_file(&file); changed += 1; }
+                ids.retain(|(k, _)| k != name);
+            }
+        }
     }
-    Ok(FramesFetched { booking: event.reservation, files })
+    let text: String = ids.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
+    let _ = crate::durable_file::replace(&ids_path, text.as_bytes());
+    Ok((changed, (dir.join("landscape.png").is_file(), dir.join("portrait.png").is_file())))
+}
+
+/// The most recent photo taken (not a framed print), for the frame preview.
+fn latest_photo(sessions: &std::path::Path) -> Option<image::RgbImage> {
+    let mut best: Option<(std::time::SystemTime, std::path::PathBuf)> = None;
+    for event in std::fs::read_dir(sessions).ok()?.filter_map(Result::ok) {
+        let Ok(session_dirs) = std::fs::read_dir(event.path()) else { continue };
+        for session in session_dirs.filter_map(Result::ok) {
+            let Ok(files) = std::fs::read_dir(session.path()) else { continue };
+            for file in files.filter_map(Result::ok) {
+                let name = file.file_name().to_string_lossy().into_owned();
+                if !(name.starts_with("photo-") && name.ends_with(".jpg") && !name.contains("cadre")) { continue; }
+                let Ok(modified) = file.metadata().and_then(|m| m.modified()) else { continue };
+                if best.as_ref().is_none_or(|(t, _)| modified > *t) { best = Some((modified, file.path())); }
+            }
+        }
+    }
+    image::open(best?.1).ok().map(|i| i.to_rgb8())
 }

@@ -649,3 +649,16 @@ tout de suite, même hors de ses horaires (pour tester avant la date, ou prolong
 un événement supprimé ou renommé ne compte plus). Photos, quota et dossier sont ceux de cet
 événement.
 
+### 13.3 Le cadre appartient à l'événement sur la borne (0.25.0)
+
+- Les cadres d'une location du site sont rangés à part : `frames/events/<référence>/landscape.png`
+  et `portrait.png` (+ `ids.txt` : identifiants des cadres du site, pour ne retélécharger que
+  ce qui a changé). **« Synchroniser » télécharge aussi les cadres** de chaque location ;
+  « Mettre à jour » sur un événement les redemande. Un cadre retiré sur le site est supprimé.
+- Pendant un événement (horaires ou « Utiliser maintenant »), ses cadres priment sur le cadre
+  importé et sur celui du thème ; hors événement, rien ne change. Le livre d'or de l'événement
+  est encadré avec son cadre paysage.
+- **« Aperçu »** sur chaque événement du site : ses cadres paysage et portrait posés sur la
+  dernière photo prise (ou une image de test), calculés dans un fil de travail.
+- Un nom changé sur la borne est gardé ; il ne suit le site que si le nom change sur le site.
+

@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-12
+
+### Added
+- Each website event keeps its own frames on the booth (`frames/events/<reference>/`): « Synchroniser » also downloads the frames chosen on the site (only what changed), and they are used during that event, before the imported or theme frame. « Aperçu » shows the event's frames over the last photo taken. A name changed on the booth is kept until it changes on the site (`docs/specs/EVENT_FRAMES.md` § 13.3).
+
 ### Added
 - Architecture described and checked with AEL (`.ael/`): 12 components with their allowed dependencies, no network outside `network`, engine modules never import the screens, 8 invariants and one requirement bound to 25 tests, two decisions with rejected alternatives. Checked before each commit (git hook), while an AI agent edits (Claude Code hooks) and in CI (`architecture.yml`).
 
