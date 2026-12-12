@@ -122,6 +122,8 @@ pub enum CameraCommand {
     /// `provider` is empty for a webcam (see [`CameraDevice::provider`]).
     Start { provider: String, index: u32 },
     Capture,
+    /// The photo is coming (countdown): focus now, so the shot is sharp and immediate.
+    Focus,
     /// Stop decoding/uploading preview frames while keeping the camera open.
     SetPreviewEnabled(bool),
     /// Live-view frames per second (clamped to 10..=30).
@@ -279,6 +281,11 @@ pub trait FrameSource {
     fn set_brightness(&mut self, thirds: i8) -> Result<(), String> {
         if thirds == 0 { Ok(()) } else { Err("not adjustable on this camera".into()) }
     }
+
+    /// The photo is about to be taken (sent ~2 s before it, during the countdown):
+    /// focus on the guests now. Must not block (the live view goes on). Default: nothing
+    /// (webcams focus continuously).
+    fn focus(&mut self) {}
 }
 
 /// JPEG for the recorder: the source's own bytes, or the decoded RGBA frame
@@ -809,6 +816,9 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
                     if enabled { if !resting { resting = device.set_idle(true); } idle_at = None; }
                     else if !resting { idle_at = Some(Instant::now() + IDLE_AFTER); }
                 }
+            }
+            Ok(CameraCommand::Focus) => {
+                if let Some(device) = camera.as_mut() { device.focus(); }
             }
             Ok(CameraCommand::SetBrightness(thirds)) => {
                 brightness = thirds.clamp(-9, 9);

@@ -70,6 +70,12 @@ pub const BATTERY_AC: u32 = 0xFFFF_FFFF;
 pub const COMMAND_TAKE_PICTURE: u32 = 0x0000_0000;
 pub const COMMAND_EXTEND_SHUTDOWN_TIMER: u32 = 0x0000_0001;
 pub const COMMAND_PRESS_SHUTTER: u32 = 0x0000_0004;
+/// Live-view autofocus (`kEdsCameraCommand_DoEvfAf`), parameter 1 = start, 0 = stop.
+pub const COMMAND_DO_EVF_AF: u32 = 0x0000_0102;
+/// Live-view focusing method (`kEdsPropID_Evf_AFMode`).
+pub const PROP_EVF_AF_MODE: u32 = 0x0000_050E;
+/// `Evf_AFMode_LiveFace`: face detection and tracking.
+pub const EVF_AF_FACE: u32 = 0x02;
 pub const SHUTTER_OFF: i32 = 0x0000_0000;
 pub const SHUTTER_COMPLETELY: i32 = 0x0000_0003;
 pub const SHUTTER_COMPLETELY_NON_AF: i32 = 0x0001_0003;

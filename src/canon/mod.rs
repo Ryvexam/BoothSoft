@@ -123,6 +123,10 @@ impl FrameSource for Source {
         call(move |engine| engine.set_brightness(thirds))?
     }
 
+    fn focus(&mut self) {
+        let _ = call(|engine| engine.focus());
+    }
+
     fn keep_alive(&mut self) {
         if let Ok(Some(status)) = call(|engine| engine.keep_alive()) {
             if status.power != self.status.power {
@@ -230,6 +234,8 @@ struct Session {
     model: String,
     autofocus: bool,
     photo_size: Option<(u32, u32)>,
+    /// Live-view autofocus running until then (started during the countdown).
+    af_until: Option<Instant>,
 }
 
 struct Engine {
@@ -347,6 +353,7 @@ impl Engine {
             camera, events, live_view: false, model: String::new(),
             autofocus: std::env::var_os("BOOTHSOFT_CANON_AF").is_some_and(|v| v == "1"),
             photo_size: None,
+            af_until: None,
         });
         // Photos go to the computer, not to a card (none is needed in the camera).
         self.set_u32_patiently(sdk::PROP_SAVE_TO, sdk::SAVE_TO_HOST).map_err(|code| { self.close(); format!("Canon save-to-computer: {}", sdk::error_text(code)) })?;
@@ -375,6 +382,11 @@ impl Engine {
                 Ok(()) => crate::log::info("Canon: manual mode, ISO set to auto"),
                 Err(code) => crate::log::info(format!("Canon: ISO auto refused ({})", sdk::error_text(code))),
             }
+        }
+        // Live-view focus on faces (the guests), where the camera offers it.
+        match self.set_u32_patiently(sdk::PROP_EVF_AF_MODE, sdk::EVF_AF_FACE) {
+            Ok(()) => crate::log::info("Canon: live view focus on faces"),
+            Err(code) => crate::log::info(format!("Canon: face focus not available ({})", sdk::error_text(code))),
         }
         let model = self.get_string(sdk::PROP_PRODUCT_NAME).unwrap_or_else(|| "Canon EOS".into());
         if let Some(session) = self.session.as_mut() { session.model = model; }
@@ -420,7 +432,29 @@ impl Engine {
     }
 
     /// Called every `EVENT_PERIOD` while a camera is open and nothing else is asked.
+    /// Starts the live-view autofocus (on the faces): sent during the countdown so the
+    /// photo itself is taken without refocusing. Stopped by `af_tick` 1.5 s later.
+    fn focus(&mut self) {
+        let (Some(api), Some(session)) = (self.api.as_ref(), self.session.as_mut()) else { return };
+        if !session.live_view { return; }
+        // SAFETY: valid session handle, on the kit's thread.
+        let code = unsafe { (api.EdsSendCommand)(session.camera, sdk::COMMAND_DO_EVF_AF, 1) };
+        if code == sdk::OK { session.af_until = Some(Instant::now() + Duration::from_millis(1500)); }
+        else { crate::log::info(format!("Canon: autofocus refused ({})", sdk::error_text(code))); }
+    }
+
+    /// Lets go of the live-view autofocus once it had time to focus (or right now).
+    fn af_tick(&mut self, now: bool) {
+        let (Some(api), Some(session)) = (self.api.as_ref(), self.session.as_mut()) else { return };
+        if session.af_until.is_some_and(|until| now || Instant::now() >= until) {
+            session.af_until = None;
+            // SAFETY: valid session handle, on the kit's thread.
+            unsafe { (api.EdsSendCommand)(session.camera, sdk::COMMAND_DO_EVF_AF, 0); }
+        }
+    }
+
     fn idle_tick(&mut self) {
+        self.af_tick(false);
         self.pump();
         let Some(session) = self.session.as_ref() else { return };
         if session.events.shutdown.load(Ordering::Relaxed) {
@@ -522,6 +556,7 @@ impl Engine {
 
     /// One live-view image, as the camera's JPEG, into `out` (its allocation is reused).
     fn live_frame(&mut self, out: &mut Vec<u8>) -> Result<(), u32> {
+        self.af_tick(false);
         let (Some(api), Some(session)) = (self.api.as_ref(), self.session.as_ref()) else { return Err(sdk::ERR_SESSION_NOT_OPEN) };
         if session.events.shutdown.load(Ordering::Relaxed) { return Err(self.check(sdk::ERR_COMM_DISCONNECTED)); }
         if !session.live_view { return Err(sdk::ERR_OBJECT_NOTREADY); }
@@ -542,6 +577,8 @@ impl Engine {
 
     /// Releases the shutter and returns the camera's JPEG file.
     fn capture(&mut self) -> Result<Vec<u8>, String> {
+        // The focus found during the countdown is kept: the shutter does not refocus.
+        self.af_tick(true);
         let (Some(api), Some(session)) = (self.api.as_ref(), self.session.as_ref()) else { return Err("Canon camera not connected".into()) };
         let camera = session.camera;
         let shutter = if session.autofocus { sdk::SHUTTER_COMPLETELY } else { sdk::SHUTTER_COMPLETELY_NON_AF };

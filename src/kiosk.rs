@@ -161,6 +161,8 @@ pub struct Kiosk {
     thanks_photo: Option<TextureHandle>,
     admin_logo: Option<TextureHandle>,
     shot_started: Option<Instant>,
+    /// The camera was asked to focus during this countdown.
+    focus_sent: bool,
     last_touch: Instant,
     pin_entry: String,
     new_pin: String,
@@ -302,7 +304,7 @@ impl Kiosk {
             devices_scanned: false, device_status: String::new(),
             screen: Screen::Ready, status, session: None,
             review: None, review_backdrop: None, thanks_photo: None, admin_logo: None,
-            shot_started: None, last_touch: Instant::now(), pin_entry: String::new(),
+            shot_started: None, focus_sent: false, last_touch: Instant::now(), pin_entry: String::new(),
             new_pin: String::new(), admin_authorized: false,
             last_export: None, capture_pending: None,
             failed_pin_attempts: 0, pin_blocked_until: None,
@@ -478,6 +480,7 @@ impl Kiosk {
         if self.session.is_none() { self.start_session(); }
         if self.session.is_none() { return; }
         self.shot_started = Some(Instant::now());
+        self.focus_sent = false;
         let burst = self.burst_choice();
         self.burst = (burst > 1).then(|| Burst::new(burst));
         self.screen = Screen::Countdown;
@@ -1236,7 +1239,13 @@ impl Kiosk {
         let countdown = u64::from(self.storage.settings.countdown_seconds.clamp(3, 10));
         let elapsed = self.shot_started.map(|start| start.elapsed()).unwrap_or(Duration::from_secs(countdown));
         let remaining = countdown.saturating_sub(elapsed.as_secs());
+        // Two seconds before the photo: the camera focuses on the guests, standing still by now.
+        if self.shot_started.is_some() && remaining <= 2 && !self.focus_sent && !self.storage.settings.demo_mode {
+            self.focus_sent = true;
+            self.camera.send(CameraCommand::Focus);
+        }
         if self.shot_started.is_some() && remaining == 0 && self.capture_pending.is_none() {
+            self.focus_sent = false;
             self.shot_started = None;
             self.capture_pending = Some(Instant::now());
             if let Some(burst) = self.burst.as_mut() { burst.requested = 1; }

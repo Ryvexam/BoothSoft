@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-12
+
+### Fixed
+- Soft photos: the camera now focuses on the guests during the countdown (2 s before the shot) instead of keeping the focus it had at start-up, which was often on the wall behind. Generic hook `FrameSource::focus` (`CameraCommand::Focus`); Canon EOS: live-view autofocus in face mode, the shot itself does not refocus so it stays immediate (`docs/CANON.md`).
+
 ## [0.20.0] - 2026-12-08
 
 ### Added
