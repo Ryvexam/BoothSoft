@@ -52,6 +52,9 @@ pub struct Settings {
     /// own folder and count against its own print quota. Outside every slot the
     /// default event (`event_name`) applies.
     pub events: Vec<EventSlot>,
+    /// Event chosen by hand in maintenance (« Utiliser maintenant », to test or to run an
+    /// event outside its hours): its folder (`EventSlot::folder`). Empty: the schedule decides.
+    pub active_event: String,
     /// Burst mode offered on the live view (« Une photo » stays preselected): one countdown,
     /// then `burst_count` quick photos and a picker.
     pub burst_enabled: bool,
@@ -267,6 +270,7 @@ impl Default for Settings {
             max_copies: 10,
             defaults_version: DEFAULTS_VERSION,
             events: Vec::new(),
+            active_event: String::new(),
             burst_enabled: true,
             burst_count: 5,
             guestbook_enabled: false,
@@ -334,6 +338,11 @@ impl Settings {
 
     /// Scheduled event covering `now`, else the default event.
     pub fn current_event(&self, now: NaiveDateTime) -> CurrentEvent {
+        // Chosen by hand: wins over the schedule, at least for the next day.
+        if let Some(slot) = self.events.iter().find(|slot| !self.active_event.is_empty() && slot.folder() == self.active_event) {
+            let until = slot.window().1.max(now + chrono::Duration::days(1));
+            return CurrentEvent { name: slot.name.clone(), folder: slot.folder(), until: Some(until) };
+        }
         if let Some(slot) = self.events.iter().find(|slot| slot.contains(now)) {
             return CurrentEvent { name: slot.name.clone(), folder: slot.folder(), until: Some(slot.window().1) };
         }
@@ -455,6 +464,22 @@ mod theme_setting_tests {
         assert_eq!(merge_site_events(&mut events, &renamed, now).updated, 1);
         let noel = events.iter().find(|e| e.reference == "DB-2M5ANC").unwrap();
         assert_eq!((noel.name.as_str(), noel.start.as_str()), ("Noël", "16:00"));
+    }
+
+
+    #[test]
+    fn an_event_chosen_by_hand_wins_over_the_schedule() {
+        use super::{EventSlot, Settings};
+        let noel = EventSlot { name: "Noël en famille".into(), date: "2026-12-24".into(), ..Default::default() };
+        let mut settings = Settings { events: vec![noel.clone()], ..Settings::default() };
+        let now = chrono::NaiveDate::from_ymd_opt(2026, 12, 12).unwrap().and_hms_opt(18, 0, 0).unwrap();
+        assert_eq!(settings.current_event(now).name, settings.event_name);
+        settings.active_event = noel.folder();
+        let current = settings.current_event(now);
+        assert_eq!((current.name.as_str(), current.folder), ("Noël en famille", noel.folder()));
+        // A chosen event that was deleted no longer counts.
+        settings.events.clear();
+        assert_eq!(settings.current_event(now).name, settings.event_name);
     }
 
 }

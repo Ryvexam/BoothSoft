@@ -1176,22 +1176,49 @@ impl Kiosk {
                 None => tr!(fr: format!("Aucun créneau en cours : événement par défaut. Photos rangées dans « {} ».", current.folder), en: format!("No slot running: default event. Photos saved in “{}”.", current.folder)),
             };
             ui.label(text(detail, 14.0, pal.muted));
+            if !self.storage.settings.active_event.is_empty() {
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label(text(tr!(fr: "Événement choisi à la main (test ou hors horaires).", en: "Event chosen by hand (test or outside its hours)."), 14.0, pal.warn));
+                    if btn(ui, pal, tr!(fr: "Revenir au planning automatique", en: "Back to the automatic schedule"), Btn::Secondary).clicked() {
+                        self.storage.settings.active_event.clear();
+                        crate::log::info("Event chosen by hand cleared in maintenance");
+                    }
+                });
+            }
         });
 
         let mut remove = None;
         let mut download: Option<String> = None;
+        let mut activate: Option<String> = None;
+        let show_past_id = egui::Id::new("planning-show-past");
+        let mut show_past = ui.ctx().data(|d| d.get_temp::<bool>(show_past_id)).unwrap_or(false);
+        let active = self.storage.settings.active_event.clone();
         self.poll_frames_download();
         let downloading = self.frames_downloading();
         let ready = self.upload_ready();
         card(ui, pal, tr!(fr: "Planning", en: "Schedule"), tr!(fr: "Chaque événement a ses horaires : ses photos ont leur propre dossier et leur propre quota de tirages.", en: "Each event has its own hours: its photos get their own folder and print quota."), |ui| {
             let count = self.storage.settings.events.len();
+            let past = self.storage.settings.events.iter().filter(|e| now >= e.window().1 && e.folder() != active).count();
+            ui.horizontal(|ui| {
+                let mut choice = u8::from(show_past);
+                segmented_wide(ui, pal, &mut choice, &[(0, tr!(fr: "En cours et à venir", en: "Current and upcoming")), (1, tr!(fr: "Tous", en: "All"))]);
+                show_past = choice == 1;
+                if past > 0 && !show_past { ui.label(text(tr!(fr: format!("{past} passé(s) masqué(s)"), en: format!("{past} past hidden")), 14.0, pal.muted)); }
+            });
+            let mut shown = 0;
             for index in 0..count {
-                if index > 0 { divider(ui, pal); }
                 let event = &mut self.storage.settings.events[index];
                 let (start, end) = event.window();
-                let state = if now >= end { tr!(fr: "Terminé", en: "Over") } else if now >= start { tr!(fr: "En cours", en: "Running") } else { tr!(fr: "À venir", en: "Upcoming") };
+                let folder = event.folder();
+                let chosen = !active.is_empty() && folder == active;
+                if !show_past && now >= end && !chosen { continue; }
+                if shown > 0 { divider(ui, pal); }
+                shown += 1;
+                let state = if chosen { tr!(fr: "Utilisé maintenant (choisi à la main)", en: "In use now (chosen by hand)") } else if now >= end { tr!(fr: "Terminé", en: "Over") } else if now >= start { tr!(fr: "En cours", en: "Running") } else { tr!(fr: "À venir", en: "Upcoming") };
                 row(ui, pal, tr!(fr: "Nom", en: "Name"), state, |ui| {
                     if btn(ui, pal, tr!(fr: "Supprimer", en: "Delete"), Btn::Danger).clicked() { remove = Some(index); }
+                    if !chosen && btn(ui, pal, tr!(fr: "Utiliser maintenant", en: "Use now"), Btn::Secondary).clicked() { activate = Some(folder.clone()); }
                     ui.add(egui::TextEdit::singleline(&mut event.name).font(ui::body(17.0)).desired_width(260.0)
                         .margin(Vec2::new(12.0, 10.0)).text_color(pal.ink));
                 });
@@ -1213,6 +1240,8 @@ impl Kiosk {
             }
             if count == 0 {
                 ui.label(text(tr!(fr: "Aucun événement planifié : toutes les photos vont dans l'événement par défaut.", en: "No event planned: every photo goes to the default event."), 14.0, pal.muted));
+            } else if shown == 0 {
+                ui.label(text(tr!(fr: "Aucun événement en cours ni à venir.", en: "No current or upcoming event."), 14.0, pal.muted));
             }
             ui.add_space(4.0);
             self.site_sync_button(ui, pal);
@@ -1228,6 +1257,11 @@ impl Kiosk {
         });
         if remove.is_some() { self.pending_event_delete = remove; }
         if let Some(reference) = download { self.start_frames_download(ui.ctx(), Some(reference)); }
+        ui.ctx().data_mut(|d| d.insert_temp(show_past_id, show_past));
+        if let Some(folder) = activate {
+            crate::log::info(format!("Event chosen by hand in maintenance: {folder}"));
+            self.storage.settings.active_event = folder;
+        }
 
         card(ui, pal, tr!(fr: "Événement par défaut", en: "Default event"), tr!(fr: "Utilisé en dehors des créneaux du planning.", en: "Used outside the scheduled slots."), |ui| {
             row(ui, pal, tr!(fr: "Nom", en: "Name"), tr!(fr: "Affiché sur l'écran de veille.", en: "Shown on the sleep screen."), |ui| {

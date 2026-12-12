@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-12
+
+### Added
+- Planning: current and upcoming events by default (« Tous » shows past ones), and « Utiliser maintenant » on each event to run it right away, outside its hours (to test), until « Revenir au planning automatique » (`docs/specs/EVENT_FRAMES.md` § 13.2).
+
 ## [0.23.0] - 2026-12-12
 
 ### Added

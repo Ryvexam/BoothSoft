@@ -640,3 +640,12 @@ automatique) : `GET /api/booth/events` donne les locations en cours et à venir 
 Chaque événement venu du site a son bouton **« Télécharger les cadres »** : cadres paysage
 et portrait de cette location (`/api/booth/frames?reference=…`), installés comme au § 13.
 
+### 13.2 Choisir l'événement à la main (0.24.0)
+
+Le planning montre par défaut les événements **en cours et à venir** (« Tous » montre aussi
+les passés). Chaque événement a **« Utiliser maintenant »** : il devient l'événement en cours
+tout de suite, même hors de ses horaires (pour tester avant la date, ou prolonger), jusqu'à
+« Revenir au planning automatique » (`Settings::active_event`, le dossier de l'événement ;
+un événement supprimé ou renommé ne compte plus). Photos, quota et dossier sont ceux de cet
+événement.
+
