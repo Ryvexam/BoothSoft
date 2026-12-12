@@ -1,0 +1,34 @@
+name: Architecture (AEL)
+
+# The code must respect .ael/: components, forbidden dependencies (no network outside
+# `network`, engine modules never import the screens), invariants bound to tests.
+# Base: the commit before the push, or the pull request's merge base. A change to .ael/
+# is accepted here (--yes) and left to review, as AEL's CI guide says.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ael:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check
+        env:
+          BEFORE: ${{ github.event.before }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE_REF" ]; then BASE="$(git merge-base "origin/$BASE_REF" HEAD)"
+          elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then BASE="$BEFORE"
+          else BASE="$(git rev-parse HEAD~1)"; fi
+          npx --yes @0xff-ai/ael@0.2.0 --no-daemon check --yes --strict --base "$BASE"
+          npx --yes @0xff-ai/ael@0.2.0 --no-daemon diff --base "$BASE" HEAD >> "$GITHUB_STEP_SUMMARY" || true

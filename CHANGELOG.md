@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+### Added
+- Architecture described and checked with AEL (`.ael/`): 12 components with their allowed dependencies, no network outside `network`, engine modules never import the screens, 8 invariants and one requirement bound to 25 tests, two decisions with rejected alternatives. Checked before each commit (git hook), while an AI agent edits (Claude Code hooks) and in CI (`architecture.yml`).
+
 ## [0.24.1] - 2026-12-12
 
 ### Fixed

@@ -1,0 +1,165 @@
+{
+  "entities": {
+    "requirement.every_text_translated": {
+      "verifier_symbols": {
+        "crate::i18n::tests::explicit_settings_win": {
+          "file": "src/i18n.rs",
+          "signature_hash": "a48fda8d83fee9480e7a3868575c315dbd5da3082b26661cfa71bdd219da9812",
+          "body_hash": "940dfed6eb5f8f610997310c87ffb433d95f4fcc2fe8eda4b81ed60510912682"
+        },
+        "crate::i18n::tests::tr_follows_the_current_language": {
+          "file": "src/i18n.rs",
+          "signature_hash": "12492bb1afe9b799a5b9007554954ad276df4c6b5d24ccbeb21b0f70f318ca1a",
+          "body_hash": "b4f7315f916f299c9f91f97226e393d1c0c2d724d24d80537ebb0535a9da630d"
+        }
+      }
+    },
+    "invariant.atomic_settings_writes": {
+      "verifier_symbols": {
+        "crate::durable_file::tests::failed_replacement_never_overwrites_original": {
+          "file": "src/durable_file.rs",
+          "signature_hash": "d1c3af21dc1dce035219e315dcb8db0385f6a37ab20f5d7af108261d1eb49e29",
+          "body_hash": "3fd160923d013695892f34942ccb4afe91f0484335276ebc974ba50b82c62eff"
+        },
+        "crate::durable_file::tests::replacement_is_complete_and_has_no_stale_temp_file": {
+          "file": "src/durable_file.rs",
+          "signature_hash": "cd8bf5d380b16b45a5584ddb5e6f40adaab2d37012988adfcf3fa3f6d6a5927a",
+          "body_hash": "01639b46c4ab4336378df7d87e45776a7bf59b32a832f22087695210d78cf7da"
+        }
+      }
+    },
+    "invariant.guard_safe_mode": {
+      "verifier_symbols": {
+        "crate::watchdog::tests::old_crashes_are_forgotten": {
+          "file": "src/watchdog.rs",
+          "signature_hash": "1e0e8d26b29f29ed4119e390ac669e333b1339ab497a6ccb9a8ec69c1a9c0705",
+          "body_hash": "95c3bfc8e6e4d8b2ed91ebf407534719d32d9351a599654a673d644e38fc03d2"
+        },
+        "crate::watchdog::tests::three_crashes_in_five_minutes_mean_safe_mode": {
+          "file": "src/watchdog.rs",
+          "signature_hash": "13bc0dc508e80fba81e752407acebefdaabaf8a48148cd24778ffa8772c111e0",
+          "body_hash": "f5d43b0937e2b28e87ecb0d206cdfe3aeec6c3919df40d0a1ea8cea29837e39f"
+        }
+      }
+    },
+    "invariant.operator_site_only": {
+      "verifier_symbols": {
+        "crate::gallery_upload::tests::addresses_are_https_except_this_computer": {
+          "file": "src/gallery_upload.rs",
+          "signature_hash": "5c62afe97082d057c644c65133b978094c3b35241c804cb40efae36649206b3c",
+          "body_hash": "3786bef82900a3af9076e1ae700523fc76090b4a4acc0d34a60f1342b4628e79"
+        },
+        "crate::gallery_upload::tests::qr_pairing_never_shows_a_page_on_another_site": {
+          "file": "src/gallery_upload.rs",
+          "signature_hash": "fd00be0c429dec0ac672aa78d5faf3c57411c9903bc3b220792a6e10358d3c82",
+          "body_hash": "afe2cf91b4ac87aa615dd6d22eda35f9a179c0702d2fd6311b744f434f08e002"
+        },
+        "crate::gallery_upload::tests::redirects_are_refused_not_followed": {
+          "file": "src/gallery_upload.rs",
+          "signature_hash": "cf0e3fe1941aeefa728dd49b13507bd2d136358a372507edf077253632f9eb7b",
+          "body_hash": "ac27c1cbdff632d7a00f1280a912e559bf40a76691f6ca662ae18544495090ac"
+        }
+      }
+    },
+    "invariant.photo_in_the_frame_window": {
+      "verifier_symbols": {
+        "crate::compositor::tests::full_bleed_frame_covers_the_print": {
+          "file": "src/compositor.rs",
+          "signature_hash": "e6d025d2c1d5ba27f13d6b4fe91afb6803a98a438cc1afb5b5e50a8fb0bf2062",
+          "body_hash": "551026bf3ef81ff298f5447756fd9dd1bdf4f4f2acbabf7cfab3430537a6b6ed"
+        },
+        "crate::compositor::tests::opaque_centre_still_finds_the_window": {
+          "file": "src/compositor.rs",
+          "signature_hash": "3a817975374756dd13e86ccc924885803ae6f566544bc28b2d1d548bbce89003",
+          "body_hash": "9227395cbc00838836b20f7424f7775d11beaa82ea13100766e0b1ed0ac96c6d"
+        },
+        "crate::compositor::tests::photo_is_placed_in_the_window": {
+          "file": "src/compositor.rs",
+          "signature_hash": "f6c2a66d5ee81228391fb9452bccc171c7c6577889caf65fe0c005eac855348f",
+          "body_hash": "c1b5dfd631cfddf50960f22352da1eeb705ffa4189ebc0eca9754f8422e750a6"
+        },
+        "crate::compositor::tests::portrait_window_is_detected": {
+          "file": "src/compositor.rs",
+          "signature_hash": "5e7669c24cdb8adb34d7863696e04308db71da4bdae9410f8d9335d07b786ba5",
+          "body_hash": "ab180350041b36941ec62aabbddff0a9afcabbd6633e1317fac735c102907e1e"
+        }
+      }
+    },
+    "invariant.print_quota_fails_closed": {
+      "verifier_symbols": {
+        "crate::print_quota::tests::failed_storage_write_leaves_ledger_unchanged": {
+          "file": "src/print_quota.rs",
+          "signature_hash": "dd986108079849ad51900026df372e87c1febbd324a4e752f06e9a10a1e99c44",
+          "body_hash": "2d6888ae28f4f738234f87a325341732b9fc3124905bee346f86e7efe53c390b"
+        },
+        "crate::print_quota::tests::no_reservation_fails_closed": {
+          "file": "src/print_quota.rs",
+          "signature_hash": "c6552514b2144d335720a0a95757494be2cc04378fb562882dddb534e1b072c1",
+          "body_hash": "4a77d94a7058c2a050ff747901ac3b27ed70ed48fbb6e4101e765380c3be900b"
+        },
+        "crate::print_quota::tests::quota_stops_at_contract_and_bonus_requires_unlock": {
+          "file": "src/print_quota.rs",
+          "signature_hash": "e49a2ee5b1ca523f5a90d3a1dadae5247e1dd72cce5fb8bd950c6dc37a494fc1",
+          "body_hash": "5d10011d62130752856f7a5045c1e4be27893e83a0d7a79896f009bb84b8620f"
+        }
+      }
+    },
+    "invariant.sessions_never_lost": {
+      "verifier_symbols": {
+        "crate::storage::tests::failed_retake_persistence_keeps_original_shot": {
+          "file": "src/storage.rs",
+          "signature_hash": "056cf51f22dc8936e8d249234146d3af711f0f63b7766cac4cd62c4655870ca6",
+          "body_hash": "8ac99933419e532446a326049e061f2bc749e97de869c3692aabcd2986e411e3"
+        },
+        "crate::storage::tests::new_sessions_do_not_overwrite_existing_manifests": {
+          "file": "src/storage.rs",
+          "signature_hash": "d2805d384b4db37ef15e2c20aeb1a419a4e27626b4b86a9adb83fc2478a30d14",
+          "body_hash": "fc4821352dc114cffcc17beafcab25385ba961c9c3f3ee60c28f3e7d2fb8414e"
+        },
+        "crate::storage::tests::session_manifest_rejects_path_traversal": {
+          "file": "src/storage.rs",
+          "signature_hash": "5dc223c354c60a32b9236379fe00bc6f4fbe9fae24ddf11f73a6a6ef949b0885",
+          "body_hash": "051a115f423da4968d325477288545102619caddc5f0ce963ff13de6321aaf67"
+        }
+      }
+    },
+    "invariant.signed_updates_with_rollback": {
+      "verifier_symbols": {
+        "crate::update::tests::install_keeps_the_old_files_and_rolls_back_after_three_failed_starts": {
+          "file": "src/update.rs",
+          "signature_hash": "6ad1a8eb36590c325ae0a1ecb4ef8bfea4391f3888369f8eea7a98d7cf4f9eb9",
+          "body_hash": "3b37f9ae066d07097c9e9fbf71e36fd33a907adb682bcd4b354210a752e6704e"
+        },
+        "crate::update::tests::only_a_signature_from_the_key_is_accepted": {
+          "file": "src/update.rs",
+          "signature_hash": "cd9dd8256d20a25852f8e4bec52fc38de663541c1ad3e7d2368e526355e3101b",
+          "body_hash": "efe31fd78224a24ed9b99a57ba9765ecac1321f72a1bb9c0ecf8e9064ca6259b"
+        }
+      }
+    },
+    "invariant.themes_are_validated_folders": {
+      "verifier_symbols": {
+        "crate::theme_config::tests::paths_reject_traversal_and_remote_references": {
+          "file": "src/theme_config.rs",
+          "signature_hash": "089bf7ca706d4b88596576357b779ba2ff405db77f05bb6eca19a00b8ecdd87a",
+          "body_hash": "fb410d4d9d23db37e6576e76643f5cee68a560c7c326a435db921066d7e77cb7"
+        },
+        "crate::theme_config::tests::symlinked_theme_directory_is_not_loaded": {
+          "file": "src/theme_config.rs",
+          "signature_hash": "22973ac0478382e8e9c8cd3a1cff2c290e36885de0c3e0f33539d9c8c51d517e",
+          "body_hash": "b0a1e9d729ccf678abcd7e6756d09be5c776eaf6ec1b2edcfde5d765271ace3e"
+        },
+        "crate::theme_import::tests::blocks_theme_shadowing": {
+          "file": "src/theme_import.rs",
+          "signature_hash": "2d68982a50746d0888f019f0cbb1e206936790876f13a919a4f43ccb5da74c0e",
+          "body_hash": "92e3f34e973f0776ea8d9fa8c57f84b30c968b3bd0baf8b64fdb1a2ca07c3cca"
+        },
+        "crate::theme_import::tests::rejects_traversal_and_unexpected_files": {
+          "file": "src/theme_import.rs",
+          "signature_hash": "c7b97dbecd1740f68c9db97905f344fe3598de59192144b3cce1709205f57e6a",
+          "body_hash": "c799ad57f2ba2438d33fc4b91222fd7651a1ce973d78d66b735e9baaa6727dd9"
+        }
+      }
+    }
+  }
+}

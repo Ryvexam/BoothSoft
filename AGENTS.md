@@ -111,6 +111,14 @@ Le développement se fait sur macOS (Mac du propriétaire) et se vérifie sur Li
     dépôt public : un besoin particulier passe par un point d'extension
     (`docs/EXTENSIONS.md`) ou un réglage.
 
+## 3 bis. Architecture vérifiée (AEL)
+
+Les composants, leurs dépendances permises et interdites, les invariants liés aux tests qui les gardent et les décisions sont dans `.ael/` ([AEL](https://ael.sh), `npm i -g @0xff-ai/ael`). Avant de modifier un fichier : `ael contract <fichier>` (ce qu'il doit respecter, ce qu'il ne doit pas importer, les tests à relancer). `ael check --strict --depth` vérifie tout, hors ligne ; il ne lance pas les tests : `cargo test` reste obligatoire.
+
+- Interdits vérifiés : aucune requête réseau hors de `network` (`ureq`), les modules du moteur (caméra, photo, impression, données, thèmes, livre d'or) n'importent jamais les écrans.
+- Modifier `.ael/` est une étape à part : accepter le changement (`git -c ael.architect=true commit`, ou `ael check --yes`), puis `ael lock`.
+- Contrôles automatiques : hook git `pre-commit` (AEL doit être installé, sinon il bloque les commits), hooks Claude Code (`.claude/settings.json`), et la CI `.github/workflows/architecture.yml`.
+
 ## 4. Commandes
 
 ```sh
