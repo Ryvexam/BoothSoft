@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-12
+
+### Added
+- Planning synced with the operator's website: « Synchroniser avec le site » brings the booth's current and coming bookings into the schedule (several days allowed, `end_date`), updates them, removes cancelled ones that have not started; events made on the booth are never touched. Each website event has « Télécharger les cadres » (landscape and portrait of that booking) (`docs/specs/EVENT_FRAMES.md` § 13.1).
+
 ## [0.22.0] - 2026-12-12
 
 ### Added

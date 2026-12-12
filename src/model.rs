@@ -102,13 +102,70 @@ pub struct EventSlot {
     pub start: String,
     /// `HH:MM`
     pub end: String,
+    /// Last day (`YYYY-MM-DD`) for an event over several days (a rental from the 24th to
+    /// the 26th); empty: the event ends on `date` or, past midnight, the next morning.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub end_date: String,
+    /// Booking reference on the operator's website (`DB-…`) for an event brought by
+    /// « Synchroniser » ; empty for an event made on the booth.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub reference: String,
 }
 
 impl Default for EventSlot {
     fn default() -> Self {
         Self { name: crate::tr!(fr: "Nouvel événement", en: "New event").into(), date: chrono::Local::now().date_naive().format("%Y-%m-%d").to_string(),
-            start: "14:00".into(), end: "02:00".into() }
+            start: "14:00".into(), end: "02:00".into(), end_date: String::new(), reference: String::new() }
     }
+}
+
+/// A booking of this booth on the operator's website (`GET /api/booth/events`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SiteEvent {
+    pub reference: String,
+    pub name: String,
+    pub start_date: String,
+    pub end_date: String,
+}
+
+/// What « Synchroniser » changed in the planning.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SyncReport { pub added: usize, pub updated: usize, pub removed: usize }
+
+/// Brings the website's bookings into the planning. A booking already there (same
+/// reference) gets its name and dates; hours set on the booth are kept. A new one becomes
+/// an event from 10:00 on its first day to 12:00 on its last (rental pick-up to return).
+/// An event that came from the website and is no longer listed there (cancelled, moved to
+/// another booth) is removed if it has not started; events made on the booth are never touched.
+pub fn merge_site_events(events: &mut Vec<EventSlot>, site: &[SiteEvent], now: NaiveDateTime) -> SyncReport {
+    let mut report = SyncReport::default();
+    for booking in site {
+        let date = |d: &str| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok();
+        let (Some(start), Some(end)) = (date(&booking.start_date), date(&booking.end_date)) else { continue };
+        let end_date = if end > start { end.format("%Y-%m-%d").to_string() } else { String::new() };
+        let name: String = booking.name.trim().chars().take(80).collect();
+        match events.iter_mut().find(|e| e.reference == booking.reference) {
+            Some(slot) => {
+                let changed = slot.name != name || slot.date != booking.start_date || slot.end_date != end_date;
+                if changed {
+                    slot.name = name;
+                    slot.date = start.format("%Y-%m-%d").to_string();
+                    slot.end_date = end_date;
+                    report.updated += 1;
+                }
+            }
+            None => {
+                events.push(EventSlot { name, date: start.format("%Y-%m-%d").to_string(), start: "10:00".into(), end: "12:00".into(),
+                    end_date, reference: booking.reference.clone() });
+                report.added += 1;
+            }
+        }
+    }
+    let before = events.len();
+    events.retain(|e| e.reference.is_empty() || site.iter().any(|b| b.reference == e.reference) || e.window().0 <= now);
+    report.removed = before - events.len();
+    events.sort_by_key(|event| event.window().0);
+    report
 }
 
 impl EventSlot {
@@ -121,7 +178,8 @@ impl EventSlot {
     /// Local start and end instants (end on the next day when it wraps midnight).
     pub fn window(&self) -> (NaiveDateTime, NaiveDateTime) {
         let start = self.date().and_time(self.start_time());
-        let mut end = self.date().and_time(self.end_time());
+        let last = NaiveDate::parse_from_str(&self.end_date, "%Y-%m-%d").ok().filter(|d| *d > self.date()).unwrap_or_else(|| self.date());
+        let mut end = last.and_time(self.end_time());
         if end <= start { end += chrono::Duration::days(1); }
         (start, end)
     }
@@ -267,6 +325,9 @@ impl Settings {
             event.date = event.date().format("%Y-%m-%d").to_string();
             event.start = event.start_time().format("%H:%M").to_string();
             event.end = event.end_time().format("%H:%M").to_string();
+            event.end_date = NaiveDate::parse_from_str(&event.end_date, "%Y-%m-%d").ok().filter(|d| *d > event.date())
+                .map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_default();
+            event.reference = event.reference.trim().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(20).collect();
         }
         self
     }
@@ -340,7 +401,7 @@ mod theme_setting_tests {
     #[test]
     fn events_cover_their_hours_even_past_midnight() {
         use chrono::NaiveDate;
-        let slot = super::EventSlot { name: "Mariage Léa & Hugo".into(), date: "2026-11-14".into(), start: "18:00".into(), end: "03:00".into() };
+        let slot = super::EventSlot { name: "Mariage Léa & Hugo".into(), date: "2026-11-14".into(), start: "18:00".into(), end: "03:00".into(), ..Default::default() };
         let at = |d: u32, h: u32| NaiveDate::from_ymd_opt(2026, 11, d).unwrap().and_hms_opt(h, 0, 0).unwrap();
         assert!(!slot.contains(at(14, 17)));
         assert!(slot.contains(at(14, 18)));
@@ -373,4 +434,27 @@ mod theme_setting_tests {
         let restored: Settings = serde_json::from_str(&data).expect("restore settings");
         assert_eq!(restored.theme_id, "my-brand");
     }
+
+    #[test]
+    fn site_events_join_the_planning() {
+        use super::{merge_site_events, EventSlot, SiteEvent};
+        let now = chrono::NaiveDate::from_ymd_opt(2026, 12, 12).unwrap().and_hms_opt(18, 0, 0).unwrap();
+        let mut events = vec![EventSlot { name: "Local".into(), date: "2026-12-20".into(), ..Default::default() },
+            EventSlot { name: "Annulé".into(), date: "2026-12-30".into(), reference: "DB-OLD".into(), ..Default::default() }];
+        let site = vec![SiteEvent { reference: "DB-2M5ANC".into(), name: "Noël en famille".into(), start_date: "2026-12-24".into(), end_date: "2026-12-26".into() }];
+        let report = merge_site_events(&mut events, &site, now);
+        assert_eq!((report.added, report.updated, report.removed), (1, 0, 1));
+        let noel = events.iter().find(|e| e.reference == "DB-2M5ANC").unwrap();
+        let (start, end) = noel.window();
+        assert_eq!(start.to_string(), "2026-12-24 10:00:00");
+        assert_eq!(end.to_string(), "2026-12-26 12:00:00");
+        assert!(events.iter().any(|e| e.name == "Local"));
+        // Hours set on the booth survive a new sync; a renamed booking is updated.
+        events.iter_mut().find(|e| e.reference == "DB-2M5ANC").unwrap().start = "16:00".into();
+        let renamed = vec![SiteEvent { name: "Noël".into(), ..site[0].clone() }];
+        assert_eq!(merge_site_events(&mut events, &renamed, now).updated, 1);
+        let noel = events.iter().find(|e| e.reference == "DB-2M5ANC").unwrap();
+        assert_eq!((noel.name.as_str(), noel.start.as_str()), ("Noël", "16:00"));
+    }
+
 }

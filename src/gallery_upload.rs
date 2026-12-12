@@ -232,9 +232,31 @@ pub struct EventFrames {
     pub frames: FrameLinks,
 }
 
-/// Frames chosen on the website for this booth's current or next event (`docs/specs/EVENT_FRAMES.md` § 11).
-pub fn event_frames(server: &Server) -> Result<EventFrames, Failure> {
-    answer(agent().get(&server.url("/api/booth/frames")).set("Authorization", &server.bearer()).call())
+/// Frames chosen on the website for one booking (`reference`), or for this booth's current
+/// or next one (`docs/specs/EVENT_FRAMES.md` § 13).
+pub fn event_frames(server: &Server, reference: Option<&str>) -> Result<EventFrames, Failure> {
+    let mut request = agent().get(&server.url("/api/booth/frames")).set("Authorization", &server.bearer());
+    if let Some(reference) = reference { request = request.query("reference", reference); }
+    answer(request.call())
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct SiteEventBody {
+    reference: String,
+    name: String,
+    #[serde(rename = "startDate")]
+    start_date: String,
+    #[serde(rename = "endDate")]
+    end_date: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct SiteEventsBody { events: Vec<SiteEventBody> }
+
+/// « Synchroniser » : this booth's current and coming bookings on the website.
+pub fn site_events(server: &Server) -> Result<Vec<crate::model::SiteEvent>, Failure> {
+    let body: SiteEventsBody = answer(agent().get(&server.url("/api/booth/events")).set("Authorization", &server.bearer()).call())?;
+    Ok(body.events.into_iter().map(|e| crate::model::SiteEvent { reference: e.reference, name: e.name, start_date: e.start_date, end_date: e.end_date }).collect())
 }
 
 /// Largest frame PNG accepted (a 1800×1200 RGBA PNG is a few MB).

@@ -624,3 +624,19 @@ messages, à l'export et à l'envoi en ligne seulement (jamais pendant l'événe
 `guestbook::frame_messages` écrit `message-…-cadre.avi` à côté de l'original (même son, même
 cadence ; les deux sont gardés, comme `photo-01.jpg` et `photo-01-cadre.jpg`).
 
+### 13.1 Planning synchronisé avec le site (0.23.0)
+
+Maintenance › Événement › Planning › **« Synchroniser avec le site »** (à la main, jamais
+automatique) : `GET /api/booth/events` donne les locations en cours et à venir de la borne.
+`model::merge_site_events` les range dans le planning :
+
+- nouvelle location → événement du premier jour 10:00 au dernier jour 12:00 (`end_date`),
+  avec sa référence (`reference`, `DB-…`) ;
+- location déjà là (même référence) → nom et dates mis à jour, horaires réglés sur la borne
+  gardés ;
+- location disparue du site (annulée, changée de borne) → retirée si elle n'a pas commencé ;
+- les événements créés sur la borne ne sont jamais touchés.
+
+Chaque événement venu du site a son bouton **« Télécharger les cadres »** : cadres paysage
+et portrait de cette location (`/api/booth/frames?reference=…`), installés comme au § 13.
+

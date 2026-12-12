@@ -1179,6 +1179,10 @@ impl Kiosk {
         });
 
         let mut remove = None;
+        let mut download: Option<String> = None;
+        self.poll_frames_download();
+        let downloading = self.frames_downloading();
+        let ready = self.upload_ready();
         card(ui, pal, tr!(fr: "Planning", en: "Schedule"), tr!(fr: "Chaque événement a ses horaires : ses photos ont leur propre dossier et leur propre quota de tirages.", en: "Each event has its own hours: its photos get their own folder and print quota."), |ui| {
             let count = self.storage.settings.events.len();
             for index in 0..count {
@@ -1191,7 +1195,16 @@ impl Kiosk {
                     ui.add(egui::TextEdit::singleline(&mut event.name).font(ui::body(17.0)).desired_width(260.0)
                         .margin(Vec2::new(12.0, 10.0)).text_color(pal.ink));
                 });
-                row(ui, pal, tr!(fr: "Date", en: "Date"), "", |ui| { date_stepper(ui, pal, &mut event.date); });
+                let until = if event.end_date.is_empty() { String::new() } else { tr!(fr: format!("Jusqu'au {}", event.end_date), en: format!("Until {}", event.end_date)) };
+                row(ui, pal, tr!(fr: "Date", en: "Date"), &until, |ui| { date_stepper(ui, pal, &mut event.date); });
+                if !event.reference.is_empty() {
+                    let reference = event.reference.clone();
+                    row(ui, pal, tr!(fr: "Location du site", en: "Website booking"), &reference, |ui| {
+                        let busy = downloading.is_some();
+                        let label = if downloading.as_deref() == Some(reference.as_str()) { tr!(fr: "Téléchargement…", en: "Downloading…") } else { tr!(fr: "Télécharger les cadres", en: "Download the frames") };
+                        if btn_enabled(ui, pal, ready && !busy, label, Btn::Secondary) { download = Some(reference.clone()); }
+                    });
+                }
                 row(ui, pal, tr!(fr: "Horaires", en: "Hours"), if event.end_time() <= event.start_time() { tr!(fr: "Se termine le lendemain.", en: "Ends the next day.") } else { "" }, |ui| {
                     time_stepper(ui, pal, &mut event.end, 2);
                     ui.label(text("→", 18.0, pal.muted));
@@ -1201,6 +1214,8 @@ impl Kiosk {
             if count == 0 {
                 ui.label(text(tr!(fr: "Aucun événement planifié : toutes les photos vont dans l'événement par défaut.", en: "No event planned: every photo goes to the default event."), 14.0, pal.muted));
             }
+            ui.add_space(4.0);
+            self.site_sync_button(ui, pal);
             ui.add_space(4.0);
             if btn(ui, pal, tr!(fr: "+  Ajouter un événement", en: "+  Add an event"), Btn::Primary).clicked() {
                 let mut slot = EventSlot::default();
@@ -1212,6 +1227,7 @@ impl Kiosk {
             }
         });
         if remove.is_some() { self.pending_event_delete = remove; }
+        if let Some(reference) = download { self.start_frames_download(ui.ctx(), Some(reference)); }
 
         card(ui, pal, tr!(fr: "Événement par défaut", en: "Default event"), tr!(fr: "Utilisé en dehors des créneaux du planning.", en: "Used outside the scheduled slots."), |ui| {
             row(ui, pal, tr!(fr: "Nom", en: "Name"), tr!(fr: "Affiché sur l'écran de veille.", en: "Shown on the sleep screen."), |ui| {

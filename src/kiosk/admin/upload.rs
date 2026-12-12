@@ -22,6 +22,10 @@ pub struct UploadAdmin {
     pair: Option<Pair>,
     /// « Télécharger le cadre » in progress: booking and downloaded files.
     frames: Option<Receiver<Result<FramesFetched, Failure>>>,
+    /// Booking whose frames are being downloaded (`None`: the next one).
+    frames_for: Option<String>,
+    /// « Synchroniser » in progress.
+    sync: Option<Receiver<Result<Vec<crate::model::SiteEvent>, Failure>>>,
 }
 
 /// Frames fetched from the website, written next to the frames folder, not installed yet.
@@ -52,7 +56,7 @@ impl Drop for Pair {
 
 impl UploadAdmin {
     pub fn job_idle(&self) -> bool { self.job.is_none() }
-    pub fn busy(&self) -> bool { self.ping.is_some() || self.pair.is_some() || self.frames.is_some() || self.job.as_ref().is_some_and(|job| job.rx.is_some()) }
+    pub fn busy(&self) -> bool { self.ping.is_some() || self.pair.is_some() || self.frames.is_some() || self.sync.is_some() || self.job.as_ref().is_some_and(|job| job.rx.is_some()) }
 }
 
 struct Job {
@@ -196,9 +200,71 @@ impl Kiosk {
     /// Format du tirage › « Cadre de l'événement » : downloads the frames chosen on the website
     /// for the booth's current or next booking (landscape, portrait) and installs them like an
     /// imported PNG (`docs/specs/EVENT_FRAMES.md` § 11).
-    pub(super) fn website_frames_row(&mut self, ui: &mut egui::Ui, pal: &Pal) {
+    /// Planning › « Synchroniser avec le site » : adds and updates the website's bookings of this booth.
+    pub(super) fn site_sync_button(&mut self, ui: &mut egui::Ui, pal: &Pal) {
+        if let Some(result) = self.upload.sync.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.upload.sync = None;
+            self.status = match result {
+                Err(failure) => tr!(fr: format!("Synchronisation impossible : {failure}"), en: format!("Sync failed: {failure}")),
+                Ok(site) => {
+                    let now = chrono::Local::now().naive_local();
+                    let report = crate::model::merge_site_events(&mut self.storage.settings.events, &site, now);
+                    crate::log::info(format!("Site sync: {} bookings, {} added, {} updated, {} removed", site.len(), report.added, report.updated, report.removed));
+                    tr!(fr: format!("Synchronisé : {} location(s) sur le site, {} ajoutée(s), {} mise(s) à jour, {} retirée(s). Pensez à enregistrer.", site.len(), report.added, report.updated, report.removed),
+                        en: format!("Synced: {} booking(s) on the website, {} added, {} updated, {} removed. Remember to save.", site.len(), report.added, report.updated, report.removed))
+                }
+            };
+        }
+        let ready = self.upload_ready();
+        let syncing = self.upload.sync.is_some();
+        let label = if syncing { tr!(fr: "Synchronisation…", en: "Syncing…") } else { tr!(fr: "⟳  Synchroniser avec le site", en: "⟳  Sync with the website") };
+        if btn_enabled(ui, pal, ready && !syncing, label, Btn::Secondary) {
+            if let Some(server) = self.site_server() {
+                let (tx, rx) = sync_channel(1);
+                let wake = ui.ctx().clone();
+                if std::thread::Builder::new().name("bs-site-sync".into()).spawn(move || {
+                    let _ = tx.send(upload::site_events(&server));
+                    wake.request_repaint_after(Duration::from_millis(1));
+                }).is_ok() { self.upload.sync = Some(rx); }
+            }
+        }
+        if !ready {
+            ui.label(text(tr!(fr: "Réglez d'abord l'envoi en ligne (adresse et clé, page Données).", en: "Set up online sending first (address and key, Data page)."), 13.0, pal.muted));
+        }
+    }
+
+    fn site_server(&mut self) -> Option<Server> {
+        let key = self.upload_key().unwrap_or_default();
+        match Server::new(&self.storage.settings.upload_url, &key) {
+            Ok(server) => Some(server),
+            Err(error) => { self.status = error; None }
+        }
+    }
+
+    /// Starts downloading the frames of one booking (`Some(reference)`) or of the next one.
+    pub(super) fn start_frames_download(&mut self, ctx: &egui::Context, reference: Option<String>) {
+        if self.upload.frames.is_some() { return; }
+        let Some(server) = self.site_server() else { return };
+        let dir = self.storage.root.join("frames");
+        let (tx, rx) = sync_channel(1);
+        let wake = ctx.clone();
+        let wanted = reference.clone();
+        if std::thread::Builder::new().name("bs-frames".into()).spawn(move || {
+            let _ = tx.send(fetch_frames(&server, &dir, wanted.as_deref()));
+            wake.request_repaint_after(Duration::from_millis(1));
+        }).is_ok() { self.upload.frames = Some(rx); self.upload.frames_for = reference; }
+    }
+
+    /// Booking whose frames are downloading right now (`Some("")`: the next one).
+    pub(super) fn frames_downloading(&self) -> Option<String> {
+        self.upload.frames.as_ref().map(|_| self.upload.frames_for.clone().unwrap_or_default())
+    }
+
+    /// Installs downloaded frames when the thread is done.
+    pub(super) fn poll_frames_download(&mut self) {
         if let Some(result) = self.upload.frames.as_ref().and_then(|rx| rx.try_recv().ok()) {
             self.upload.frames = None;
+            self.upload.frames_for = None;
             self.status = match result {
                 Err(failure) => tr!(fr: format!("Cadres non téléchargés : {failure}"), en: format!("Frames not downloaded: {failure}")),
                 Ok(fetched) if fetched.files.is_empty() => tr!(fr: format!("Pas encore de cadre choisi sur le site pour {} ({}).", fetched.booking.client, day_label(&fetched.booking.start_date)),
@@ -221,6 +287,10 @@ impl Kiosk {
                 }
             };
         }
+    }
+
+    pub(super) fn website_frames_row(&mut self, ui: &mut egui::Ui, pal: &Pal) {
+        self.poll_frames_download();
         let ready = self.upload_ready();
         let fetching = self.upload.frames.is_some();
         let detail = if ready { tr!(fr: "Cadres paysage et portrait choisis sur le site pour la prochaine location de la borne. Servent aussi au livre d'or.", en: "Landscape and portrait frames chosen on the website for the booth's next booking. Also used by the guest book.") }
@@ -228,19 +298,7 @@ impl Kiosk {
         row(ui, pal, tr!(fr: "Cadre de l'événement (site)", en: "Event frame (website)"), detail, |ui| {
             let label = if fetching { tr!(fr: "Téléchargement…", en: "Downloading…") } else { tr!(fr: "Télécharger le cadre", en: "Download the frame") };
             if btn_enabled(ui, pal, ready && !fetching, label, Btn::Secondary) {
-                let key = self.upload_key().unwrap_or_default();
-                match Server::new(&self.storage.settings.upload_url, &key) {
-                    Err(error) => self.status = error,
-                    Ok(server) => {
-                        let dir = self.storage.root.join("frames");
-                        let (tx, rx) = sync_channel(1);
-                        let wake = ui.ctx().clone();
-                        if std::thread::Builder::new().name("bs-frames".into()).spawn(move || {
-                            let _ = tx.send(fetch_frames(&server, &dir));
-                            wake.request_repaint_after(Duration::from_millis(1));
-                        }).is_ok() { self.upload.frames = Some(rx); }
-                    }
-                }
+                self.start_frames_download(ui.ctx(), None);
             }
         });
     }
@@ -537,8 +595,8 @@ fn qr_code(ui: &mut egui::Ui, width: usize, modules: &[bool], side: f32) {
 }
 
 /// Asks the website for the event's frames and saves each PNG as `frames/download-<orientation>.png`.
-fn fetch_frames(server: &Server, dir: &std::path::Path) -> Result<FramesFetched, Failure> {
-    let event = upload::event_frames(server)?;
+fn fetch_frames(server: &Server, dir: &std::path::Path, reference: Option<&str>) -> Result<FramesFetched, Failure> {
+    let event = upload::event_frames(server, reference)?;
     std::fs::create_dir_all(dir).map_err(|error| Failure { code: 0, message: error.to_string() })?;
     let mut files = Vec::new();
     for (portrait, link) in [(false, &event.frames.landscape), (true, &event.frames.portrait)] {
