@@ -679,3 +679,25 @@ référence de location, ou le seul événement disparu face au seul nouveau) : 
 `sessions/<ancien>` devient `sessions/<nouveau>` (jamais par-dessus un dossier existant) et
 son quota suit dans le registre des tirages (`PrintLedger::rename_event`).
 
+### 13.6 Synchronisation complète d'une location (0.26.0)
+
+« Synchroniser avec le site » applique tout ce que la location contient, en une fois :
+
+| Du site (`GET /api/booth/events`) | Sur la borne |
+| --- | --- |
+| nom, dates | événement du planning (§ 13.1), nom changé sur la borne gardé |
+| cadres paysage et portrait choisis | `frames/events/<référence>/`, seulement ce qui a changé (§ 13.3) |
+| `prints` (tirages vendus) | quota de tirages de l'événement ; un quota changé à la main sur la borne est gardé ; `0` (formule numérique) : pas d'impression pendant cet événement |
+| `videoGuestbook` | livre d'or proposé ou non pendant cet événement, quel que soit le réglage de la borne |
+
+- Le planning est **enregistré aussitôt** (plus de « pensez à enregistrer ») ; la date de la
+  dernière synchronisation est affichée sous le bouton.
+- Une location annulée ou passée sur une autre borne, pas encore commencée, quitte le
+  planning et ses cadres sont supprimés.
+- Un événement qui a son cadre paysage mais pas de portrait imprime le portrait sans cadre,
+  jamais avec le cadre d'un autre événement.
+- Toujours à la main : rien ne part ni n'arrive sans appui sur le bouton.
+- Test de bout en bout contre une copie du site : `BS_E2E_URL=… BS_E2E_KEY=… cargo test
+  e2e_site_sync -- --ignored` (réservations, cadres téléchargés et valides, deuxième
+  synchronisation sans téléchargement, cadre retiré sur le site, clé refusée).
+

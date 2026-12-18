@@ -59,6 +59,8 @@ pub struct Settings {
     /// Event chosen by hand in maintenance (« Utiliser maintenant », to test or to run an
     /// event outside its hours): its folder (`EventSlot::folder`). Empty: the schedule decides.
     pub active_event: String,
+    /// Last successful « Synchroniser avec le site » (`YYYY-MM-DD HH:MM`, local time).
+    pub site_synced_at: String,
     /// Burst mode offered on the live view (« Une photo » stays preselected): one countdown,
     /// then `burst_count` quick photos and a picker.
     pub burst_enabled: bool,
@@ -121,12 +123,19 @@ pub struct EventSlot {
     /// kept until the website's own name changes.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub site_name: String,
+    /// Prints sold with the website booking (`Some(0)`: digital package, no printing
+    /// during this event); `None` for an event made on the booth.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prints: Option<u32>,
+    /// Video guest book sold with the website booking; `None`: the booth's own setting.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guestbook: Option<bool>,
 }
 
 impl Default for EventSlot {
     fn default() -> Self {
         Self { name: crate::tr!(fr: "Nouvel événement", en: "New event").into(), date: chrono::Local::now().date_naive().format("%Y-%m-%d").to_string(),
-            start: "14:00".into(), end: "02:00".into(), end_date: String::new(), reference: String::new(), site_name: String::new() }
+            start: "14:00".into(), end: "02:00".into(), end_date: String::new(), reference: String::new(), site_name: String::new(), prints: None, guestbook: None }
     }
 }
 
@@ -155,11 +164,20 @@ pub struct SiteEvent {
     pub name: String,
     pub start_date: String,
     pub end_date: String,
+    /// Prints sold (0: none); `None` when the website does not say.
+    pub prints: Option<u32>,
+    /// Video guest book option; `None` when the website does not say.
+    pub guestbook: Option<bool>,
 }
 
+/// Prints of a website booking after a sync, for the print ledger: `previous` is what the
+/// last sync had set, so a quota changed by hand on the booth is recognised and kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyncedQuota { pub event: String, pub previous: Option<u32>, pub prints: u32 }
+
 /// What « Synchroniser » changed in the planning.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct SyncReport { pub added: usize, pub updated: usize, pub removed: usize }
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SyncReport { pub added: usize, pub updated: usize, pub removed: usize, pub quotas: Vec<SyncedQuota>, pub gone: Vec<String> }
 
 /// Brings the website's bookings into the planning. A booking already there (same
 /// reference) gets its dates, and its name when the website's name changed (a name set on
@@ -179,23 +197,31 @@ pub fn merge_site_events(events: &mut Vec<EventSlot>, site: &[SiteEvent], now: N
                 // Synced before names were tracked: a different name was set on the booth.
                 if slot.site_name.is_empty() { slot.site_name = name.clone(); }
                 let renamed_on_site = slot.site_name != name;
-                let changed = renamed_on_site || slot.date != start.format("%Y-%m-%d").to_string() || slot.end_date != end_date;
+                let options = (booking.prints.or(slot.prints), booking.guestbook.or(slot.guestbook));
+                let changed = renamed_on_site || slot.date != start.format("%Y-%m-%d").to_string() || slot.end_date != end_date || (slot.prints, slot.guestbook) != options;
+                if let Some(prints) = booking.prints {
+                    report.quotas.push(SyncedQuota { event: if renamed_on_site { name.clone() } else { slot.name.clone() }, previous: slot.prints, prints });
+                }
                 if changed {
                     if renamed_on_site { slot.name = name.clone(); slot.site_name = name; }
                     slot.date = start.format("%Y-%m-%d").to_string();
                     slot.end_date = end_date;
+                    (slot.prints, slot.guestbook) = options;
                     report.updated += 1;
                 }
             }
             None => {
+                if let Some(prints) = booking.prints { report.quotas.push(SyncedQuota { event: name.clone(), previous: None, prints }); }
                 events.push(EventSlot { name: name.clone(), date: start.format("%Y-%m-%d").to_string(), start: "10:00".into(), end: "12:00".into(),
-                    end_date, reference: booking.reference.clone(), site_name: name });
+                    end_date, reference: booking.reference.clone(), site_name: name, prints: booking.prints, guestbook: booking.guestbook });
                 report.added += 1;
             }
         }
     }
     let before = events.len();
-    events.retain(|e| e.reference.is_empty() || site.iter().any(|b| b.reference == e.reference) || e.window().0 <= now);
+    let keep = |e: &EventSlot| e.reference.is_empty() || site.iter().any(|b| b.reference == e.reference) || e.window().0 <= now;
+    report.gone = events.iter().filter(|e| !keep(e)).map(|e| e.reference.clone()).collect();
+    events.retain(keep);
     report.removed = before - events.len();
     events.sort_by_key(|event| event.window().0);
     report
@@ -244,6 +270,10 @@ pub struct CurrentEvent {
     /// Website booking (`DB-…`) of the event, empty for an event made on the booth: its
     /// frames are in `frames/events/<reference>/`.
     pub reference: String,
+    /// Prints sold with the website booking (`Some(0)`: no printing during this event).
+    pub prints: Option<u32>,
+    /// Video guest book sold with the website booking; `None`: the booth's own setting.
+    pub guestbook: Option<bool>,
 }
 
 /// Lowercase ASCII slug for folder names: accents dropped, never empty, ≤ 60 chars.
@@ -305,6 +335,7 @@ impl Default for Settings {
             defaults_version: DEFAULTS_VERSION,
             events: Vec::new(),
             active_event: String::new(),
+            site_synced_at: String::new(),
             burst_enabled: true,
             burst_count: 5,
             guestbook_enabled: false,
@@ -375,12 +406,12 @@ impl Settings {
         // Chosen by hand: wins over the schedule, at least for the next day.
         if let Some(slot) = self.events.iter().find(|slot| !self.active_event.is_empty() && slot.folder() == self.active_event) {
             let until = slot.window().1.max(now + chrono::Duration::days(1));
-            return CurrentEvent { name: slot.name.clone(), folder: slot.folder(), until: Some(until), reference: slot.reference.clone() };
+            return CurrentEvent { name: slot.name.clone(), folder: slot.folder(), until: Some(until), reference: slot.reference.clone(), prints: slot.prints, guestbook: slot.guestbook };
         }
         if let Some(slot) = self.events.iter().find(|slot| slot.contains(now)) {
-            return CurrentEvent { name: slot.name.clone(), folder: slot.folder(), until: Some(slot.window().1), reference: slot.reference.clone() };
+            return CurrentEvent { name: slot.name.clone(), folder: slot.folder(), until: Some(slot.window().1), reference: slot.reference.clone(), prints: slot.prints, guestbook: slot.guestbook };
         }
-        CurrentEvent { name: self.event_name.clone(), folder: slug(&self.event_name), until: None, reference: String::new() }
+        CurrentEvent { name: self.event_name.clone(), folder: slug(&self.event_name), until: None, reference: String::new(), prints: None, guestbook: None }
     }
 
     /// Photos taken in one burst (1 when burst mode is off).
@@ -484,9 +515,17 @@ mod theme_setting_tests {
         let now = chrono::NaiveDate::from_ymd_opt(2026, 12, 12).unwrap().and_hms_opt(18, 0, 0).unwrap();
         let mut events = vec![EventSlot { name: "Local".into(), date: "2026-12-20".into(), ..Default::default() },
             EventSlot { name: "Annulé".into(), date: "2026-12-30".into(), reference: "DB-OLD".into(), ..Default::default() }];
-        let site = vec![SiteEvent { reference: "DB-2M5ANC".into(), name: "Noël en famille".into(), start_date: "2026-12-24".into(), end_date: "2026-12-26".into() }];
+        let site = vec![SiteEvent { reference: "DB-2M5ANC".into(), name: "Noël en famille".into(), start_date: "2026-12-24".into(), end_date: "2026-12-26".into(), prints: Some(300), guestbook: Some(true) }];
         let report = merge_site_events(&mut events, &site, now);
         assert_eq!((report.added, report.updated, report.removed), (1, 0, 1));
+        assert_eq!(report.gone, ["DB-OLD"]);
+        assert_eq!(report.quotas, [super::SyncedQuota { event: "Noël en famille".into(), previous: None, prints: 300 }]);
+        // The same answer again changes nothing; more prints sold on the site are passed on.
+        assert_eq!(merge_site_events(&mut events, &site, now).updated, 0);
+        let more = vec![SiteEvent { prints: Some(600), ..site[0].clone() }];
+        let again = merge_site_events(&mut events, &more, now);
+        assert_eq!((again.updated, again.quotas[0].previous, again.quotas[0].prints), (1, Some(300), 600));
+        assert_eq!(merge_site_events(&mut events, &site, now).quotas[0].previous, Some(600));
         let noel = events.iter().find(|e| e.reference == "DB-2M5ANC").unwrap();
         let (start, end) = noel.window();
         assert_eq!(start.to_string(), "2026-12-24 10:00:00");

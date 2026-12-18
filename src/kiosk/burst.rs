@@ -70,7 +70,7 @@ impl Kiosk {
 
     /// Copies the event can still print in total (`u32::MAX` without quota).
     fn burst_budget(&self) -> u32 {
-        if !self.storage.settings.print_enabled { return 0; }
+        if !self.printing_on() { return 0; }
         self.prints_left().map_or(u32::MAX, |(left, _)| left)
     }
 
@@ -87,7 +87,7 @@ impl Kiosk {
         }
         painter.rect_filled(rect, 0.0, Color32::from_black_alpha(165));
 
-        let printing = self.storage.settings.print_enabled && self.copies_available() > 0;
+        let printing = self.printing_on() && self.copies_available() > 0;
         let budget = self.burst_budget();
         let max_each = self.storage.settings.max_copies.clamp(1, 10);
         let Some(burst) = self.burst.as_ref() else { self.finish_session(); return; };

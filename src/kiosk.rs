@@ -586,7 +586,7 @@ impl Kiosk {
 
     /// Every burst photo developed: open the picker (or fail if none survived).
     fn burst_progress(&mut self) {
-        let can_print = self.storage.settings.print_enabled && self.copies_available() > 0;
+        let can_print = self.printing_on() && self.copies_available() > 0;
         let Some(burst) = self.burst.as_mut() else { return; };
         if !burst.developed() || burst.requested < burst.total { return; }
         if burst.shots.is_empty() { self.screen = Screen::Error; return; }
@@ -607,6 +607,18 @@ impl Kiosk {
         let event = self.storage.settings.current_event(chrono::Local::now().naive_local());
         *self.event_cache.borrow_mut() = Some((Instant::now(), event.clone()));
         event
+    }
+
+    /// Printing for the guests right now: the booth's setting, unless the current website
+    /// booking was sold without prints (digital package).
+    fn printing_on(&self) -> bool {
+        self.storage.settings.print_enabled && self.current_event().prints != Some(0)
+    }
+
+    /// Video guest book for the guests right now: what the current website booking was sold
+    /// with, else the booth's own setting.
+    fn guestbook_on(&self) -> bool {
+        self.current_event().guestbook.unwrap_or(self.storage.settings.guestbook_enabled)
     }
 
     /// Event the next print is charged to: the guest's session, else the current one.
@@ -635,7 +647,7 @@ impl Kiosk {
     }
 
     fn submit_print(&mut self, path: PathBuf) -> Result<(), String> {
-        if !self.storage.settings.print_enabled {
+        if !self.printing_on() {
             return Err("Printing disabled by administrator".into());
         }
         let Some(printer_name) = self.resolve_printer() else {
@@ -785,7 +797,10 @@ impl Kiosk {
         let landscape = if let Some(path) = event_frame(false) { path } else if settings.frame_landscape_custom && frames_dir.join("landscape.png").is_file() {
             frames_dir.join("landscape.png").to_string_lossy().into_owned()
         } else { settings.frame_path.clone() };
-        let portrait = if let Some(path) = event_frame(true) { path } else if settings.frame_portrait_custom && frames_dir.join("portrait.png").is_file() {
+        // An event with its own landscape frame never prints another event's portrait
+        // design: without a portrait frame of its own, portrait photos fill the print.
+        let own = event_frame(false).is_some();
+        let portrait = if let Some(path) = event_frame(true) { path } else if own { PLAIN_PORTRAIT.to_owned() } else if settings.frame_portrait_custom && frames_dir.join("portrait.png").is_file() {
             frames_dir.join("portrait.png").to_string_lossy().into_owned()
         } else {
             theme::active().and_then(|t| t.frame_portrait.clone()).map(|p| p.to_string_lossy().into_owned())
@@ -877,7 +892,7 @@ impl Kiosk {
     /// Prints still allowed for the current event: (left, maximum). `None` when
     /// printing is off or no quota is configured. Jobs already queued count as used.
     fn prints_left(&self) -> Option<(u32, u32)> {
-        if !self.storage.settings.print_enabled { return None; }
+        if !self.printing_on() { return None; }
         let event = &self.print_event();
         let quota = self.print_ledger.events.get(event).filter(|q| q.included > 0)?;
         let used = quota.completed.saturating_add(self.print_jobs.outstanding(event));
@@ -1121,7 +1136,7 @@ impl Kiosk {
     fn guest_modes(&self) -> Vec<GuestMode> {
         let mut modes = vec![GuestMode::Photo];
         if self.storage.settings.burst_enabled { modes.push(GuestMode::Burst); }
-        if self.storage.settings.guestbook_enabled { modes.push(GuestMode::GuestBook); }
+        if self.guestbook_on() { modes.push(GuestMode::GuestBook); }
         modes
     }
 
@@ -1371,7 +1386,7 @@ impl Kiosk {
         let progress = self.session.as_ref().map_or(0, |s| s.shots.len());
         let total = usize::from(self.storage.settings.shots_per_session.max(1));
         let final_shot = progress >= total;
-        let printing = self.storage.settings.print_enabled;
+        let printing = self.printing_on();
         let labels = theme::active().map(|t| t.config.ui.clone());
 
         // The print: as large as the screen allows above the action bar.
@@ -1494,7 +1509,7 @@ impl Kiosk {
         // No quota configured for the event = unlimited printing.
         match self.prints_left() {
             Some((left, _)) => cap.min(u8::try_from(left).unwrap_or(u8::MAX)),
-            None if self.storage.settings.print_enabled => cap,
+            None if self.printing_on() => cap,
             None => 0,
         }
     }

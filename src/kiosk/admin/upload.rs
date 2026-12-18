@@ -230,9 +230,21 @@ impl Kiosk {
                         self.storage.settings.active_event = event.folder();
                     }
                     self.frame_path_loaded.clear();
-                    crate::log::info(format!("Site sync: {} bookings, {} added, {} updated, {} removed, {} frame file(s) updated, refused [{}]", site.len(), report.added, report.updated, report.removed, frames, refused.join(" | ")));
-                    let mut message = tr!(fr: format!("Synchronisé : {} location(s), {} ajoutée(s), {} mise(s) à jour, {} retirée(s), {} cadre(s) téléchargé(s). Pensez à enregistrer.", site.len(), report.added, report.updated, report.removed, frames),
-                        en: format!("Synced: {} booking(s), {} added, {} updated, {} removed, {} frame(s) downloaded. Remember to save.", site.len(), report.added, report.updated, report.removed, frames));
+                    self.storage.settings.site_synced_at = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
+                    // Frames of bookings that left the planning (cancelled, moved to another booth).
+                    for reference in &report.gone {
+                        if let Some(dir) = upload::event_frame_file(&self.storage.root, reference, false).and_then(|p| p.parent().map(std::path::Path::to_path_buf)) {
+                            let _ = std::fs::remove_dir_all(dir);
+                        }
+                    }
+                    // Saved at once: a sync must not be lost by leaving maintenance without saving.
+                    // (A renamed booking's photos and quota follow at that moment.)
+                    let saved = self.save_admin_settings(ui.ctx());
+                    let quotas = self.apply_synced_quotas(&report.quotas);
+                    crate::log::info(format!("Site sync: {} bookings, {} added, {} updated, {} removed, {} frame file(s) updated, {} quota(s) set, saved {saved}, refused [{}]", site.len(), report.added, report.updated, report.removed, frames, quotas, refused.join(" | ")));
+                    let mut message = tr!(fr: format!("Synchronisé : {} location(s), {} ajoutée(s), {} mise(s) à jour, {} retirée(s), {} cadre(s) téléchargé(s), {} quota(s) de tirages réglé(s).", site.len(), report.added, report.updated, report.removed, frames, quotas),
+                        en: format!("Synced: {} booking(s), {} added, {} updated, {} removed, {} frame(s) downloaded, {} print quota(s) set.", site.len(), report.added, report.updated, report.removed, frames, quotas));
+                    if !saved { message.push_str(tr!(fr: " Non enregistré : corrigez les réglages puis enregistrez.", en: " Not saved: fix the settings, then save.")); }
                     if !refused.is_empty() { message.push_str(&tr!(fr: format!(" Refusé : {}", refused.join(" ; ")), en: format!(" Refused: {}", refused.join("; ")))); }
                     message
                 }
@@ -265,7 +277,28 @@ impl Kiosk {
         }
         if !ready {
             ui.label(text(tr!(fr: "Réglez d'abord l'envoi en ligne (adresse et clé, page Données).", en: "Set up online sending first (address and key, Data page)."), 13.0, pal.muted));
+        } else if !self.storage.settings.site_synced_at.is_empty() {
+            ui.label(text(tr!(fr: format!("Dernière synchronisation : {}", self.storage.settings.site_synced_at), en: format!("Last sync: {}", self.storage.settings.site_synced_at)), 13.0, pal.muted));
+        } else {
+            ui.label(text(tr!(fr: "Jamais synchronisé avec le site.", en: "Never synced with the website."), 13.0, pal.muted));
         }
+    }
+
+    /// Prints sold on the website become the event's print quota. A quota changed by hand on
+    /// the booth (different from what the last sync had set) is kept. Returns how many were set.
+    fn apply_synced_quotas(&mut self, quotas: &[crate::model::SyncedQuota]) -> usize {
+        let path = self.storage.root.join("print-ledger.json");
+        let mut set = 0;
+        for quota in quotas.iter().filter(|q| q.prints > 0) {
+            let current = self.print_ledger.events.get(&quota.event).map_or(0, |e| e.included);
+            if current == quota.prints || !(current == 0 || Some(current) == quota.previous) { continue; }
+            let outstanding = self.print_jobs.outstanding(&quota.event);
+            match self.print_ledger.update_included(&quota.event, quota.prints, outstanding, &path) {
+                Ok(()) => set += 1,
+                Err(error) => crate::log::info(format!("Print quota of {} not set to {}: {error}", quota.event, quota.prints)),
+            }
+        }
+        set
     }
 
     fn site_server(&mut self) -> Option<Server> {
@@ -735,4 +768,53 @@ fn latest_photo(sessions: &std::path::Path) -> Option<image::RgbImage> {
         }
     }
     image::open(best?.1).ok().map(|i| i.to_rgb8())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// End-to-end sync against a running copy of the operator's website (not run by default):
+    /// `BS_E2E_URL=http://127.0.0.1:4321 BS_E2E_KEY=bsk_… cargo test e2e_site_sync -- --ignored`.
+    #[test]
+    #[ignore = "needs a running website"]
+    fn e2e_site_sync() {
+        let (Ok(url), Ok(key)) = (std::env::var("BS_E2E_URL"), std::env::var("BS_E2E_KEY")) else { panic!("BS_E2E_URL and BS_E2E_KEY") };
+        let server = Server::new(&url, &key).expect("server");
+        // `BS_E2E_ROOT` keeps the downloaded frames between two runs (to check what a
+        // change on the website does); otherwise a fresh folder.
+        let kept = std::env::var("BS_E2E_ROOT").ok().map(std::path::PathBuf::from);
+        let root = kept.clone().unwrap_or_else(|| std::env::temp_dir().join(format!("bs-e2e-{}", std::process::id())));
+        if kept.is_none() { let _ = std::fs::remove_dir_all(&root); }
+        let events = upload::site_events(&server).expect("events");
+        assert!(!events.is_empty(), "the website lists this booth's bookings");
+        let mut planning = Vec::new();
+        let site: Vec<_> = events.iter().map(|(e, _)| e.clone()).collect();
+        let now = chrono::Local::now().naive_local();
+        let report = crate::model::merge_site_events(&mut planning, &site, now);
+        assert_eq!(report.added, events.len());
+        let mut framed = 0;
+        for (event, links) in &events {
+            let (changed, present) = sync_event_frames(&server, &root, &event.reference, links).expect("frames");
+            assert_eq!(present, (links.landscape.is_some(), links.portrait.is_some()));
+            if kept.is_none() { assert_eq!(changed, usize::from(present.0) + usize::from(present.1)); }
+            else { println!("{}: {changed} file(s) changed", event.reference); }
+            for (portrait, there) in [(false, present.0), (true, present.1)] {
+                if !there { continue; }
+                let file = upload::event_frame_file(&root, &event.reference, portrait).unwrap();
+                let frame = crate::compositor::load_print_frame(&file).expect("a valid print frame");
+                assert_eq!(frame.portrait(), portrait);
+                framed += 1;
+            }
+            // A second sync downloads nothing.
+            assert_eq!(sync_event_frames(&server, &root, &event.reference, links).expect("frames again").0, 0);
+            println!("{} · {} · {} → {} · prints {:?} · guest book {:?} · frames {:?}", event.reference, event.name, event.start_date, event.end_date, event.prints, event.guestbook, present);
+        }
+        assert!(framed > 0, "at least one booking has a chosen frame");
+        assert_eq!(crate::model::merge_site_events(&mut planning, &site, now).updated, 0);
+        // A wrong key is refused with the website's own message.
+        let refused = upload::site_events(&Server::new(&url, &format!("bsk_{}", "x".repeat(43))).unwrap()).unwrap_err();
+        assert_eq!(refused.code, 401);
+        if kept.is_none() { let _ = std::fs::remove_dir_all(root); }
+    }
 }

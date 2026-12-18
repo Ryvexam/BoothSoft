@@ -250,6 +250,10 @@ struct SiteEventBody {
     end_date: String,
     #[serde(default)]
     frames: FrameLinks,
+    #[serde(default)]
+    prints: Option<u32>,
+    #[serde(default, rename = "videoGuestbook")]
+    video_guestbook: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -259,7 +263,7 @@ struct SiteEventsBody { events: Vec<SiteEventBody> }
 /// frames chosen for each.
 pub fn site_events(server: &Server) -> Result<Vec<(crate::model::SiteEvent, FrameLinks)>, Failure> {
     let body: SiteEventsBody = answer(agent().get(&server.url("/api/booth/events")).set("Authorization", &server.bearer()).call())?;
-    Ok(body.events.into_iter().map(|e| (crate::model::SiteEvent { reference: e.reference, name: e.name, start_date: e.start_date, end_date: e.end_date }, e.frames)).collect())
+    Ok(body.events.into_iter().map(|e| (crate::model::SiteEvent { reference: e.reference, name: e.name, start_date: e.start_date, end_date: e.end_date, prints: e.prints, guestbook: e.video_guestbook }, e.frames)).collect())
 }
 
 /// Largest frame PNG accepted (a 1800×1200 RGBA PNG is a few MB).

@@ -1101,9 +1101,14 @@ impl Kiosk {
         painter.galley(inner.left_top() + Vec2::new(0.0, 26.0), name, on_art);
         let photos: usize = self.storage.sessions.iter().filter(|s| s.folder == event.folder).map(|s| s.shots.len()).sum();
         let mut detail = tr!(fr: format!("{photos} photo(s)"), en: format!("{photos} photo(s)"));
-        if let Some(until) = event.until { detail = tr!(fr: format!("Jusqu'à {} · {detail}", until.format("%H:%M")), en: format!("Until {} · {detail}", until.format("%H:%M"))); }
+        if let Some(until) = event.until {
+            // An event over several days says which day it ends.
+            let end = if until.date() == chrono::Local::now().date_naive() { until.format("%H:%M").to_string() } else { until.format("%d/%m %H:%M").to_string() };
+            detail = tr!(fr: format!("Jusqu'au {end} · {detail}"), en: format!("Until {end} · {detail}"));
+        }
         match self.prints_left() {
             Some((left, _)) => detail.push_str(&tr!(fr: format!(" · {left} tirage(s) restant(s)"), en: format!(" · {left} print(s) left"))),
+            None if event.prints == Some(0) => detail.push_str(tr!(fr: " · sans tirage (formule numérique)", en: " · no prints (digital package)")),
             None if self.storage.settings.print_enabled => detail.push_str(tr!(fr: " · tirages illimités", en: " · unlimited prints")),
             None => {}
         }
@@ -1252,6 +1257,15 @@ impl Kiosk {
                                       en: format!("{reference} · landscape frame {} · portrait {}", if l { "✓" } else { "—" }, if p { "✓" } else { "—" })),
                     };
                     let event_name = event.name.clone();
+                    let sold = match (event.prints, event.guestbook) {
+                        (None, None) => String::new(),
+                        (prints, guestbook) => {
+                            let prints = match prints { Some(0) => tr!(fr: "sans tirage", en: "no prints").to_string(), Some(n) => tr!(fr: format!("{n} tirages"), en: format!("{n} prints")), None => String::new() };
+                            let book = match guestbook { Some(true) => tr!(fr: "livre d'or vidéo", en: "video guest book"), Some(false) => tr!(fr: "sans livre d'or", en: "no guest book"), None => "" };
+                            format!("\n{}", [prints.as_str(), book].iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join(" · "))
+                        }
+                    };
+                    let frames = format!("{frames}{sold}");
                     row(ui, pal, tr!(fr: "Cadres du site", en: "Website frames"), &frames, |ui| {
                         let busy = downloading.is_some();
                         if (has(false) || has(true)) && btn(ui, pal, tr!(fr: "Aperçu", en: "Preview"), Btn::Primary).clicked() { preview = Some((reference.clone(), event_name.clone())); }

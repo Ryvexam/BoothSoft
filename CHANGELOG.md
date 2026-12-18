@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-18
+
+### Added
+- Full sync of a website booking: besides name, dates and frames, the prints sold become the event's print quota (a digital package prints nothing during its event) and the video guest book option decides whether the guest book is offered. The planning is saved at once, the last sync is shown, a cancelled booking's frames are removed, and an event with its own landscape frame never prints another event's portrait frame. End-to-end test against a copy of the website (`docs/specs/EVENT_FRAMES.md` § 13.6).
+
 ## [0.25.2] - 2026-12-18
 
 ### Fixed
