@@ -145,7 +145,7 @@ ael.Decision("offline_no_cloud") {
 
 ael.Decision("theme_event_frame_apart") {
     title = "Theme, event and frame are three things"
-    statement = "The theme is the operator's branding, the event is a booking, the frame belongs to the event; the photo fills the whole print under the frame."
+    statement = "The theme is the operator's branding, the event is a booking, the frame belongs to the event; the photo goes in the frame's transparent window, or under the whole print when the frame is transparent to its edges."
     rationale = "Mixing them led to « wedding themes » and frames lost between events (AGENTS.md § 1)."
     rejected_alternatives = {
         frames_in_the_theme = "Keeping the frame in the theme forced a new theme for every event."
