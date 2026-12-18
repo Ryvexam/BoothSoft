@@ -1,0 +1,424 @@
+{
+  "about": "Shared between BoothSoft (src/compositor.rs) and the operator's website preview: both must place the photo the same way. A frame is opaque except the `clear` rectangles, then the `opaque` rectangles are drawn back over them. Rectangles are [x, y, width, height].",
+  "covers": [
+    {
+      "crop": [
+        0,
+        162,
+        2976,
+        1660
+      ],
+      "photo": [
+        2976,
+        1984
+      ],
+      "target": [
+        1708,
+        953
+      ]
+    },
+    {
+      "crop": [
+        732,
+        0,
+        1512,
+        1984
+      ],
+      "photo": [
+        2976,
+        1984
+      ],
+      "target": [
+        1108,
+        1453
+      ]
+    },
+    {
+      "crop": [
+        0,
+        0,
+        2976,
+        1984
+      ],
+      "photo": [
+        2976,
+        1984
+      ],
+      "target": [
+        1800,
+        1200
+      ]
+    },
+    {
+      "crop": [
+        0,
+        117,
+        2976,
+        1750
+      ],
+      "photo": [
+        2976,
+        1984
+      ],
+      "target": [
+        1360,
+        800
+      ]
+    },
+    {
+      "crop": [
+        7,
+        0,
+        1906,
+        1080
+      ],
+      "photo": [
+        1920,
+        1080
+      ],
+      "target": [
+        1665,
+        943
+      ]
+    },
+    {
+      "crop": [
+        0,
+        465,
+        1200,
+        669
+      ],
+      "photo": [
+        1200,
+        1600
+      ],
+      "target": [
+        1708,
+        953
+      ]
+    },
+    {
+      "crop": [
+        338,
+        0,
+        604,
+        720
+      ],
+      "photo": [
+        1280,
+        720
+      ],
+      "target": [
+        1008,
+        1200
+      ]
+    }
+  ],
+  "frames": [
+    {
+      "clear": [
+        [
+          46,
+          47,
+          1708,
+          953
+        ]
+      ],
+      "fullBleed": false,
+      "height": 1200,
+      "name": "dombooth landscape",
+      "opaque": [],
+      "width": 1800,
+      "window": [
+        46,
+        47,
+        1708,
+        953
+      ]
+    },
+    {
+      "clear": [
+        [
+          46,
+          47,
+          1108,
+          1453
+        ]
+      ],
+      "fullBleed": false,
+      "height": 1800,
+      "name": "dombooth portrait",
+      "opaque": [],
+      "width": 1200,
+      "window": [
+        46,
+        47,
+        1108,
+        1453
+      ]
+    },
+    {
+      "clear": [
+        [
+          46,
+          47,
+          1708,
+          953
+        ]
+      ],
+      "fullBleed": false,
+      "height": 1200,
+      "name": "decoration over two corners",
+      "opaque": [
+        [
+          46,
+          47,
+          200,
+          150
+        ],
+        [
+          1500,
+          850,
+          254,
+          150
+        ]
+      ],
+      "width": 1800,
+      "window": [
+        46,
+        47,
+        1708,
+        953
+      ]
+    },
+    {
+      "clear": [
+        [
+          46,
+          47,
+          1708,
+          953
+        ]
+      ],
+      "fullBleed": false,
+      "height": 1200,
+      "name": "banner across the bottom of the window",
+      "opaque": [
+        [
+          0,
+          880,
+          1800,
+          200
+        ]
+      ],
+      "width": 1800,
+      "window": [
+        46,
+        47,
+        1708,
+        833
+      ]
+    },
+    {
+      "clear": [
+        [
+          220,
+          160,
+          1360,
+          800
+        ]
+      ],
+      "fullBleed": false,
+      "height": 1200,
+      "name": "uploaded frame with a smaller hole",
+      "opaque": [],
+      "width": 1800,
+      "window": [
+        220,
+        160,
+        1360,
+        800
+      ]
+    },
+    {
+      "clear": [
+        [
+          46,
+          47,
+          1708,
+          953
+        ]
+      ],
+      "fullBleed": false,
+      "height": 1200,
+      "name": "decoration over the centre",
+      "opaque": [
+        [
+          800,
+          500,
+          200,
+          200
+        ]
+      ],
+      "width": 1800,
+      "window": [
+        46,
+        47,
+        1708,
+        953
+      ]
+    },
+    {
+      "clear": [
+        [
+          100,
+          100,
+          1600,
+          900
+        ]
+      ],
+      "fullBleed": false,
+      "height": 1200,
+      "name": "hole split in two by a bar",
+      "opaque": [
+        [
+          1100,
+          0,
+          60,
+          1200
+        ]
+      ],
+      "width": 1800,
+      "window": [
+        100,
+        100,
+        1000,
+        900
+      ]
+    },
+    {
+      "clear": [
+        [
+          200,
+          200,
+          1000,
+          700
+        ],
+        [
+          1400,
+          900,
+          200,
+          150
+        ]
+      ],
+      "fullBleed": false,
+      "height": 1200,
+      "name": "isolated second hole",
+      "opaque": [],
+      "width": 1800,
+      "window": [
+        200,
+        200,
+        1000,
+        700
+      ]
+    },
+    {
+      "clear": [
+        [
+          0,
+          0,
+          1800,
+          1200
+        ]
+      ],
+      "fullBleed": false,
+      "height": 1200,
+      "name": "see-through to the edges",
+      "opaque": [
+        [
+          0,
+          1000,
+          1800,
+          200
+        ],
+        [
+          0,
+          0,
+          300,
+          120
+        ]
+      ],
+      "width": 1800,
+      "window": [
+        0,
+        0,
+        1800,
+        1000
+      ]
+    },
+    {
+      "clear": [
+        [
+          10,
+          8,
+          1780,
+          1184
+        ]
+      ],
+      "fullBleed": true,
+      "height": 1200,
+      "name": "thin border (full bleed)",
+      "opaque": [],
+      "width": 1800,
+      "window": [
+        0,
+        0,
+        1800,
+        1200
+      ]
+    },
+    {
+      "clear": [],
+      "fullBleed": true,
+      "height": 1200,
+      "name": "no see-through area",
+      "opaque": [],
+      "width": 1800,
+      "window": [
+        0,
+        0,
+        1800,
+        1200
+      ]
+    },
+    {
+      "clear": [
+        [
+          96,
+          300,
+          1008,
+          1200
+        ]
+      ],
+      "fullBleed": false,
+      "height": 1800,
+      "name": "off-centre hole",
+      "opaque": [
+        [
+          96,
+          300,
+          120,
+          120
+        ]
+      ],
+      "width": 1200,
+      "window": [
+        96,
+        300,
+        1008,
+        1200
+      ]
+    }
+  ]
+}

@@ -170,7 +170,7 @@ Accès maintenance dans un scénario : 5 clics rapides en (50, 50) sur le live.
 | `src/canon/` | Canon EOS par le kit EDSDK chargé au lancement (fil `bs-canon`) : live, photo, mise au point pendant le décompte, luminosité, veille |
 | `src/mjpeg.rs` | Décodage JPEG rapide (libjpeg-turbo), tolérant aux images corrompues |
 | `src/photo_worker.rs` | Fil photo : filtre, enregistrement, composition avec le cadre |
-| `src/compositor.rs` | Recadrage, redimensionnement (SIMD), pose du cadre PNG |
+| `src/compositor.rs` | Recadrage, redimensionnement (SIMD), pose du cadre PNG ; règle fixée par `docs/specs/frame-window-vectors.json` (partagée avec un site qui montre un aperçu) |
 | `src/effects.rs` | Les 6 filtres (matrices couleur) |
 | `src/printer.rs` | Fil d'impression, imprimante par défaut, envoi au système |
 | `src/print_jobs.rs`, `src/print_quota.rs` | Journal des tirages, quota par événement |

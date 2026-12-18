@@ -701,3 +701,14 @@ son quota suit dans le registre des tirages (`PrintLedger::rename_event`).
   e2e_site_sync -- --ignored` (réservations, cadres téléchargés et valides, deuxième
   synchronisation sans téléchargement, cadre retiré sur le site, clé refusée).
 
+### 13.7 Un aperçu identique ailleurs : les vecteurs partagés
+
+Un site d'exploitant qui montre au client « voici votre tirage » doit appliquer la même règle que la borne, sinon l'aperçu ment. La règle tient en trois points, tous dans `src/compositor.rs` :
+
+1. **La fenêtre** (`detect_window`) : rectangle englobant de la zone transparente (alpha < 128) reliée au centre du cadre. Départ au centre, ou au pixel transparent le plus proche dans le tiers central.
+2. **Pleine page** : si cette fenêtre couvre au moins 98 % de la largeur et de la hauteur — ou s'il n'y a aucune zone transparente — la photo remplit toute la feuille, sous le cadre.
+3. **Le recadrage** (`cover_crop`) : plus grand recadrage centré de la photo au rapport de la fenêtre, en arithmétique entière, puis redimensionnement.
+
+`docs/specs/frame-window-vectors.json` fixe ces trois points par des cas chiffrés (cadres décrits par des rectangles transparents et opaques, fenêtre attendue ; tailles de photo et de fenêtre, recadrage attendu). Le test `photo_placement_matches_the_shared_vectors` les vérifie côté borne ; un site copie le fichier et lance les mêmes cas sur son propre code. Les valeurs attendues viennent de la borne (`BS_WRITE_VECTORS=1 cargo test photo_placement` les réécrit après un changement voulu de la règle) : c'est la borne qui fait foi.
+
+Pour comparer un rendu complet, `BS_FRAME=… BS_PHOTO=… BS_OUT=… cargo test booth_print_for_comparison -- --ignored` écrit le tirage de la borne.

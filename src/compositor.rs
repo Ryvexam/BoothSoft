@@ -16,20 +16,24 @@ pub fn cover(photo: &RgbImage, width: u32, height: u32) -> RgbImage {
     // Crop in source coordinates before resizing. Resizing the entire input
     // first can create enormous temporary buffers for extreme aspect ratios
     // (e.g. a portrait input placed into a landscape print frame).
-    let source_width = u64::from(photo.width());
-    let source_height = u64::from(photo.height());
-    let target_width = u64::from(width);
-    let target_height = u64::from(height);
-    let (crop_width, crop_height) = if source_width * target_height > source_height * target_width {
-        ((source_height * target_width / target_height) as u32, photo.height())
-    } else {
-        (photo.width(), (source_width * target_height / target_width) as u32)
-    };
-    let crop_width = crop_width.clamp(1, photo.width());
-    let crop_height = crop_height.clamp(1, photo.height());
-    let x = (photo.width() - crop_width) / 2;
-    let y = (photo.height() - crop_height) / 2;
+    let (x, y, crop_width, crop_height) = cover_crop(photo.width(), photo.height(), width, height);
     resize_rgb(photo, Some((x, y, crop_width, crop_height)), width, height, FilterType::Lanczos3)
+}
+
+/// Part of a photo kept when it covers a `width` × `height` area: the largest centred
+/// rectangle of that shape, `(x, y, width, height)` in photo pixels. The website's preview
+/// uses the same rule (`docs/specs/frame-window-vectors.json`).
+pub fn cover_crop(photo_width: u32, photo_height: u32, width: u32, height: u32) -> (u32, u32, u32, u32) {
+    let (source_width, source_height) = (u64::from(photo_width), u64::from(photo_height));
+    let (target_width, target_height) = (u64::from(width.max(1)), u64::from(height.max(1)));
+    let (crop_width, crop_height) = if source_width * target_height > source_height * target_width {
+        ((source_height * target_width / target_height) as u32, photo_height)
+    } else {
+        (photo_width, (source_width * target_height / target_width) as u32)
+    };
+    let crop_width = crop_width.clamp(1, photo_width.max(1));
+    let crop_height = crop_height.clamp(1, photo_height.max(1));
+    ((photo_width - crop_width.min(photo_width)) / 2, (photo_height - crop_height.min(photo_height)) / 2, crop_width, crop_height)
 }
 
 /// SIMD u8 resampling (NEON / SSE4 / AVX2). Unlike `image::imageops::resize`,
@@ -387,4 +391,53 @@ mod tests {
         let photo = RgbImage::from_pixel(2,2,Rgb([8,9,10]));
         assert_eq!(compose(&photo,None),photo);
     }
+
+    /// The vectors shared with the operator's website: same window, same crop, on both sides.
+    /// `BS_WRITE_VECTORS=1` rewrites the expected values from this implementation.
+    #[test]
+    fn photo_placement_matches_the_shared_vectors() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/specs/frame-window-vectors.json");
+        let mut vectors: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let write = std::env::var_os("BS_WRITE_VECTORS").is_some();
+        let rect = |v: &serde_json::Value| -> [u32; 4] { std::array::from_fn(|i| v.get(i).and_then(serde_json::Value::as_u64).unwrap_or(0) as u32) };
+        for frame in vectors["frames"].as_array_mut().unwrap() {
+            let (w, h) = (frame["width"].as_u64().unwrap() as u32, frame["height"].as_u64().unwrap() as u32);
+            let mut image = RgbaImage::from_pixel(w, h, Rgba([200, 30, 40, 255]));
+            for (key, alpha) in [("clear", 0), ("opaque", 255)] {
+                for r in frame[key].as_array().unwrap() {
+                    let [x, y, rw, rh] = rect(r);
+                    for py in y..y + rh { for px in x..x + rw { image.put_pixel(px, py, Rgba([200, 30, 40, alpha])); } }
+                }
+            }
+            let print = PrintFrame::new(image);
+            let found = serde_json::json!([print.window.x, print.window.y, print.window.width, print.window.height]);
+            if write { frame["window"] = found; frame["fullBleed"] = print.full_bleed().into(); }
+            else {
+                assert_eq!(frame["window"], found, "{}", frame["name"]);
+                assert_eq!(frame["fullBleed"], print.full_bleed(), "{}", frame["name"]);
+            }
+        }
+        for cover in vectors["covers"].as_array_mut().unwrap() {
+            let (p, t) = (rect(&cover["photo"]), rect(&cover["target"]));
+            let (x, y, cw, ch) = cover_crop(p[0], p[1], t[0], t[1]);
+            let found = serde_json::json!([x, y, cw, ch]);
+            if write { cover["crop"] = found; } else { assert_eq!(cover["crop"], found, "{}", cover["photo"]); }
+        }
+        if write { std::fs::write(&path, serde_json::to_string_pretty(&vectors).unwrap() + "\n").unwrap(); }
+    }
+
+
+    /// Writes the print the booth makes from a frame and a photo, to compare it with the
+    /// website's preview (not run by default):
+    /// `BS_FRAME=… BS_PHOTO=… BS_OUT=… cargo test booth_print_for_comparison -- --ignored`.
+    #[test]
+    #[ignore = "needs a frame and a photo"]
+    fn booth_print_for_comparison() {
+        let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name}"));
+        let frame = load_print_frame(std::path::Path::new(&var("BS_FRAME"))).unwrap();
+        let photo = image::open(var("BS_PHOTO")).unwrap().to_rgb8();
+        println!("window {:?} full bleed {}", frame.window, frame.full_bleed());
+        compose(&photo, Some(&frame)).save(var("BS_OUT")).unwrap();
+    }
+
 }

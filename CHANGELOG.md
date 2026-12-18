@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+### Tests
+- The rule that places the photo in a frame (window measured on the frame, full page for a frame see-through to the edges, centred crop) is now pinned by shared vectors, `docs/specs/frame-window-vectors.json`: an operator's website that shows a preview of the print can run the same file and stay identical to the booth (`docs/specs/EVENT_FRAMES.md` § 13.7). `compositor::cover_crop` exposes the crop on its own; the ignored test `booth_print_for_comparison` writes the booth's print for a given frame and photo.
+
 ## [0.26.0] - 2026-12-18
 
 ### Added
