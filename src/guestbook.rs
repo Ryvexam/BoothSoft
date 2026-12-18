@@ -88,16 +88,30 @@ pub fn frame_messages(event_dir: &Path, frame_png: &Path, progress: &dyn Fn(usiz
     if messages.is_empty() { return Ok(0); }
     let frame = crate::compositor::load_print_frame(frame_png)?;
     if frame.full_bleed() || frame.portrait() { return Ok(0); }
-    let mut made = 0;
-    for (i, message) in messages.iter().enumerate() {
-        progress(i, messages.len());
-        match frame_one(&message.video, &message.framed(), &frame) {
-            Ok(()) => made += 1,
-            Err(error) => crate::log::info(format!("Guest book: {} not framed: {error}", message.video.display())),
+    // Each message is decoded and encoded on its own: several at once, leaving a core free.
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1)).clamp(1, 4).min(messages.len());
+    let (next, done, made) = (AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0));
+    let total = messages.len();
+    progress(0, total);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers).map(|_| scope.spawn(|| {
+            while let Some(message) = messages.get(next.fetch_add(1, Ordering::Relaxed)) {
+                match frame_one(&message.video, &message.framed(), &frame) {
+                    Ok(()) => { made.fetch_add(1, Ordering::Relaxed); }
+                    Err(error) => crate::log::info(format!("Guest book: {} not framed: {error}", message.video.display())),
+                }
+                done.fetch_add(1, Ordering::Relaxed);
+            }
+        })).collect();
+        // Progress is reported from this thread (the callback is not shared between threads).
+        while handles.iter().any(|h| !h.is_finished()) {
+            progress(done.load(Ordering::Relaxed), total);
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
-    }
-    progress(messages.len(), messages.len());
-    Ok(made)
+    });
+    progress(total, total);
+    Ok(made.load(Ordering::Relaxed))
 }
 
 fn frame_one(source: &Path, target: &Path, frame: &crate::compositor::PrintFrame) -> std::io::Result<()> {

@@ -646,6 +646,19 @@ impl Kiosk {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.storage.settings.fullscreen));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(!self.storage.settings.fullscreen));
                 }
+                // A renamed or moved event keeps its photos and its print quota.
+                for (old, new) in previous.as_ref().map(|p| crate::model::moved_events(&p.events, &self.storage.settings.events)).unwrap_or_default() {
+                    match self.storage.move_event_folder(&old.folder(), &new.folder()) {
+                        Ok(true) => { crate::log::info(format!("Event folder {} renamed to {}", old.folder(), new.folder())); self.event_sizes = None; }
+                        Ok(false) => {}
+                        Err(error) => crate::log::info(format!("Event folder {} not renamed: {error}", old.folder())),
+                    }
+                    if self.print_jobs.outstanding(&old.name) == 0 {
+                        if let Err(error) = self.print_ledger.rename_event(&old.name, &new.name, &self.storage.root.join("print-ledger.json")) {
+                            crate::log::info(format!("Print quota of {} not renamed: {error}", old.name));
+                        }
+                    }
+                }
                 self.admin_saved = Some(self.storage.settings.clone());
                 true
             }

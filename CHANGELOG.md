@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## [0.25.2] - 2026-12-18
+
+### Fixed
+- Renaming or moving an event in the planning left its photos in the old folder and lost its print quota (printing became unlimited): the folder and the quota now follow (`docs/specs/EVENT_FRAMES.md` § 13.5).
+
+### Changed
+- Faster: the current event is worked out at most twice a second and the frame files looked up once a second instead of at every image; guest book messages are framed several at a time at export.
+
 ## [0.25.1] - 2026-12-18
 
 ### Fixed

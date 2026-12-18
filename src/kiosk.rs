@@ -175,6 +175,11 @@ pub struct Kiosk {
     /// orientation(s) in use are kept in memory (≈ 8.6 MB each).
     frames: [Option<compositor::FrameRef>; 2],
     frame_path_loaded: String,
+    /// Last time the frame files were looked up (at most once a second while drawing).
+    frame_checked: Instant,
+    /// Current event, worked out at most twice a second outside maintenance (the planning
+    /// may hold a year of bookings, and several screens ask on every image).
+    event_cache: std::cell::RefCell<Option<(Instant, CurrentEvent)>>,
     /// Guest's choice when the orientation is left to guests (reset each session).
     guest_portrait: bool,
     failed_pin_attempts: u8,
@@ -309,7 +314,7 @@ impl Kiosk {
             last_export: None, capture_pending: None,
             failed_pin_attempts: 0, pin_blocked_until: None,
             active_filter: PhotoFilter::Original, preview_filtered: None,
-            frames: [None, None], frame_path_loaded: String::new(), guest_portrait: false,
+            frames: [None, None], frame_path_loaded: String::new(), frame_checked: Instant::now(), event_cache: std::cell::RefCell::new(None), guest_portrait: false,
             art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, event_export: None, guest_mode: GuestMode::Photo, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), brightness_note: None, upload: admin::UploadAdmin::default(), update: admin::UpdateAdmin::default(), keyboard: admin::TouchKeyboard::default(), update_channel, update_confirmed: false, autostart: None,
             admin_taps: (0, Instant::now()), notice: None, review_title: 0,
             live: None, live_checked: false, fullscreen_check: (Instant::now() + Duration::from_millis(800), 0, 0), numeral: ui::BigNumeral::default(), renderer: String::new(),
@@ -593,7 +598,15 @@ impl Kiosk {
     }
 
     fn current_event(&self) -> CurrentEvent {
-        self.storage.settings.current_event(chrono::Local::now().naive_local())
+        // In maintenance the planning is being edited: always fresh.
+        if self.screen != Screen::Admin {
+            if let Some((at, event)) = self.event_cache.borrow().as_ref() {
+                if at.elapsed() < Duration::from_millis(500) { return event.clone(); }
+            }
+        }
+        let event = self.storage.settings.current_event(chrono::Local::now().naive_local());
+        *self.event_cache.borrow_mut() = Some((Instant::now(), event.clone()));
+        event
     }
 
     /// Event the next print is charged to: the guest's session, else the current one.
@@ -786,6 +799,10 @@ impl Kiosk {
     }
 
     fn reload_frame(&mut self) {
+        // Looking the files up costs disk calls: once a second is enough, except right
+        // after a change in maintenance (the key is then cleared).
+        if !self.frame_path_loaded.is_empty() && self.frame_checked.elapsed() < Duration::from_secs(1) { return; }
+        self.frame_checked = Instant::now();
         let sources = self.frame_sources();
         let key = sources.join("|");
         if self.frame_path_loaded == key { return; }

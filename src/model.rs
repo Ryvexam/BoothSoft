@@ -130,6 +130,24 @@ impl Default for EventSlot {
     }
 }
 
+/// Events renamed or moved between two versions of the planning: `(before, after)` for each
+/// event whose folder changed. Website events are matched by their booking reference; one
+/// other event may be matched when it is the only one gone and the only one new.
+pub fn moved_events(before: &[EventSlot], after: &[EventSlot]) -> Vec<(EventSlot, EventSlot)> {
+    let mut moved = Vec::new();
+    for old in before.iter().filter(|e| !e.reference.is_empty()) {
+        if let Some(new) = after.iter().find(|e| e.reference == old.reference) {
+            if new.folder() != old.folder() { moved.push((old.clone(), new.clone())); }
+        }
+    }
+    let gone: Vec<&EventSlot> = before.iter().filter(|e| e.reference.is_empty() && !after.iter().any(|n| n.folder() == e.folder())).collect();
+    let new: Vec<&EventSlot> = after.iter().filter(|e| e.reference.is_empty() && !before.iter().any(|o| o.folder() == e.folder())).collect();
+    if let ([old], [new]) = (gone.as_slice(), new.as_slice()) {
+        if before.len() == after.len() { moved.push(((*old).clone(), (*new).clone())); }
+    }
+    moved
+}
+
 /// A booking of this booth on the operator's website (`GET /api/booth/events`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SiteEvent {
@@ -505,6 +523,25 @@ mod theme_setting_tests {
         // A chosen event that was deleted no longer counts.
         settings.events.clear();
         assert_eq!(settings.current_event(now).name, settings.event_name);
+    }
+
+
+    #[test]
+    fn renamed_events_are_recognised() {
+        use super::{moved_events, EventSlot};
+        let site = EventSlot { name: "Noël en famille".into(), date: "2026-12-24".into(), reference: "DB-2M5ANC".into(), ..Default::default() };
+        let local = EventSlot { name: "Mariage".into(), date: "2026-11-14".into(), ..Default::default() };
+        let other = EventSlot { name: "Gala".into(), date: "2026-11-20".into(), ..Default::default() };
+        let before = vec![site.clone(), local.clone(), other.clone()];
+        let after = vec![EventSlot { name: "Noël 2026".into(), ..site.clone() }, EventSlot { date: "2026-11-15".into(), ..local.clone() }, other.clone()];
+        let moved = moved_events(&before, &after);
+        assert_eq!(moved.len(), 2);
+        assert_eq!((moved[0].0.name.as_str(), moved[0].1.name.as_str()), ("Noël en famille", "Noël 2026"));
+        assert_eq!(moved[1].1.folder(), "2026-11-15-mariage");
+        // A deleted event and a new one are not a rename.
+        assert!(moved_events(&before, &[site.clone(), other.clone()]).is_empty());
+        let both = [local.clone(), other];
+        assert!(moved_events(std::slice::from_ref(&local), &both).is_empty());
     }
 
 }

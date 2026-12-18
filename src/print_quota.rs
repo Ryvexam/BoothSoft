@@ -79,6 +79,20 @@ impl PrintLedger {
         Ok(())
     }
 
+    /// An event was renamed: its quota and prints already made follow, unless the new name
+    /// already has an entry. Nothing changes in memory if the write fails.
+    pub fn rename_event(&mut self, old: &str, new: &str, path: &Path) -> io::Result<bool> {
+        if old == new || new.is_empty() || self.events.contains_key(new) { return Ok(false); }
+        let Some(quota) = self.events.remove(old) else { return Ok(false) };
+        self.events.insert(new.to_owned(), quota.clone());
+        if let Err(error) = self.save(path) {
+            self.events.remove(new);
+            self.events.insert(old.to_owned(), quota);
+            return Err(error);
+        }
+        Ok(true)
+    }
+
     /// Bonus unlock is an administrator-only, durable state transition.
     pub fn unlock_bonus(&mut self, event_id: &str, path: &Path) -> io::Result<()> {
         let quota = self.events.get_mut(event_id)
@@ -158,4 +172,24 @@ mod tests {
         assert_eq!(q.bonus(), 1);
         assert_eq!(EventQuota { included: 19, ..Default::default() }.bonus(), 0);
     }
+
+    #[test]
+    fn a_renamed_event_keeps_its_quota() {
+        let dir = std::env::temp_dir().join(format!("bs-quota-rename-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ledger.json");
+        let mut ledger = PrintLedger::default();
+        ledger.update_included("Noël en famille", 300, 0, &path).unwrap();
+        ledger.events.get_mut("Noël en famille").unwrap().completed = 12;
+        assert!(ledger.rename_event("Noël en famille", "Noël 2026", &path).unwrap());
+        let reopened = PrintLedger::open(&path).unwrap();
+        assert_eq!((reopened.events["Noël 2026"].included, reopened.events["Noël 2026"].completed), (300, 12));
+        assert!(!reopened.events.contains_key("Noël en famille"));
+        // Never over an existing entry, never for an unknown event.
+        ledger.update_included("Autre", 100, 0, &path).unwrap();
+        assert!(!ledger.rename_event("Autre", "Noël 2026", &path).unwrap());
+        assert!(!ledger.rename_event("Inconnu", "Nouveau", &path).unwrap());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
 }

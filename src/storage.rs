@@ -144,6 +144,19 @@ impl Storage {
     }
 
     /// Event folders under `sessions/`, sorted.
+    /// An event was renamed or moved in the planning: its photos follow (`sessions/<old>` →
+    /// `sessions/<new>`), unless the new folder already holds something. Returns whether the
+    /// folder was moved.
+    pub fn move_event_folder(&mut self, old: &str, new: &str) -> io::Result<bool> {
+        let safe = |name: &str| !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+        if !safe(old) || !safe(new) || old == new { return Ok(false); }
+        let (from, to) = (self.root.join("sessions").join(old), self.root.join("sessions").join(new));
+        if !from.is_dir() || to.exists() { return Ok(false); }
+        fs::rename(&from, &to)?;
+        for session in self.sessions.iter_mut().filter(|s| s.folder == old) { session.folder = new.to_owned(); }
+        Ok(true)
+    }
+
     pub fn event_folders(&self) -> Vec<String> {
         let Ok(entries) = fs::read_dir(self.root.join("sessions")) else { return Vec::new() };
         let mut names: Vec<String> = entries.filter_map(Result::ok)
@@ -321,6 +334,23 @@ mod tests {
         assert!(!valid_session(&malicious));
         malicious.shots[0].filename = "photo-01.jpg".into();
         assert!(valid_session(&malicious));
+    }
+
+    #[test]
+    fn a_renamed_event_keeps_its_photos() {
+        let root = std::env::temp_dir().join(format!("boothsoft-move-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("sessions/2026-12-24-noel-en-famille/s1")).unwrap();
+        fs::create_dir_all(root.join("sessions/2026-12-31-nouvel-an")).unwrap();
+        let mut storage = Storage { root: root.clone(), settings: Settings::default(), sessions: vec![Session {
+            id: "s1".into(), event_name: "Noël en famille".into(), folder: "2026-12-24-noel-en-famille".into(), started_at: String::new(), shots: Vec::new() }] };
+        assert!(storage.move_event_folder("2026-12-24-noel-en-famille", "2026-12-24-noel-2026").unwrap());
+        assert!(root.join("sessions/2026-12-24-noel-2026/s1").is_dir());
+        assert_eq!(storage.sessions[0].folder, "2026-12-24-noel-2026");
+        // Never over an existing folder, never outside sessions/.
+        assert!(!storage.move_event_folder("2026-12-24-noel-2026", "2026-12-31-nouvel-an").unwrap());
+        assert!(!storage.move_event_folder("2026-12-24-noel-2026", "../x").unwrap());
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]

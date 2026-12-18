@@ -671,3 +671,11 @@ un événement supprimé ou renommé ne compte plus). Photos, quota et dossier s
   la borne, ou quand une synchronisation le renomme ou le déplace (il est repéré par son
   dossier, qui dépend du nom et de la date).
 
+### 13.5 Renommer ou déplacer un événement (0.25.2)
+
+Le dossier d'un événement et son quota de tirages dépendent de son nom et de sa date. À
+l'enregistrement, `model::moved_events` reconnaît un événement renommé ou déplacé (par sa
+référence de location, ou le seul événement disparu face au seul nouveau) : son dossier
+`sessions/<ancien>` devient `sessions/<nouveau>` (jamais par-dessus un dossier existant) et
+son quota suit dans le registre des tirages (`PrintLedger::rename_event`).
+
