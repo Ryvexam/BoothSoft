@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+## [0.25.1] - 2026-12-18
+
+### Fixed
+- The event chosen by hand (« Utiliser maintenant ») was silently dropped when its name or date changed, on the booth or through a sync.
+- Print format › « Cadre de l'événement (site) » downloaded frames that were never used when the booking was not in the planning: removed, the planning does it.
+- Canon: the camera's live-view focusing method is no longer switched to face detection at every connection, only when the autofocus option is used.
+
 ## [0.25.0] - 2026-12-12
 
 ### Added

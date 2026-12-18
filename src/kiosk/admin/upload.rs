@@ -222,7 +222,13 @@ impl Kiosk {
                 Err(failure) => tr!(fr: format!("Synchronisation impossible : {failure}"), en: format!("Sync failed: {failure}")),
                 Ok((site, frames, refused)) => {
                     let now = chrono::Local::now().naive_local();
+                    // The event chosen by hand stays chosen when the site moves or renames it.
+                    let active = self.storage.settings.active_event.clone();
+                    let active_ref = self.storage.settings.events.iter().find(|e| !active.is_empty() && e.folder() == active).map(|e| e.reference.clone()).filter(|r| !r.is_empty());
                     let report = crate::model::merge_site_events(&mut self.storage.settings.events, &site, now);
+                    if let Some(event) = active_ref.and_then(|r| self.storage.settings.events.iter().find(|e| e.reference == r)) {
+                        self.storage.settings.active_event = event.folder();
+                    }
                     self.frame_path_loaded.clear();
                     crate::log::info(format!("Site sync: {} bookings, {} added, {} updated, {} removed, {} frame file(s) updated, refused [{}]", site.len(), report.added, report.updated, report.removed, frames, refused.join(" | ")));
                     let mut message = tr!(fr: format!("Synchronisé : {} location(s), {} ajoutée(s), {} mise(s) à jour, {} retirée(s), {} cadre(s) téléchargé(s). Pensez à enregistrer.", site.len(), report.added, report.updated, report.removed, frames),
@@ -367,20 +373,6 @@ impl Kiosk {
                 }
             };
         }
-    }
-
-    pub(super) fn website_frames_row(&mut self, ui: &mut egui::Ui, pal: &Pal) {
-        self.poll_frames_download();
-        let ready = self.upload_ready();
-        let fetching = self.upload.frames.is_some();
-        let detail = if ready { tr!(fr: "Cadres paysage et portrait choisis sur le site pour la prochaine location de la borne. Servent aussi au livre d'or.", en: "Landscape and portrait frames chosen on the website for the booth's next booking. Also used by the guest book.") }
-            else { tr!(fr: "Réglez d'abord l'envoi en ligne (adresse et clé, page Données).", en: "Set up online sending first (address and key, Data page).") };
-        row(ui, pal, tr!(fr: "Cadre de l'événement (site)", en: "Event frame (website)"), detail, |ui| {
-            let label = if fetching { tr!(fr: "Téléchargement…", en: "Downloading…") } else { tr!(fr: "Télécharger le cadre", en: "Download the frame") };
-            if btn_enabled(ui, pal, ready && !fetching, label, Btn::Secondary) {
-                self.start_frames_download(ui.ctx(), None);
-            }
-        });
     }
 
     fn poll_pairing(&mut self) {

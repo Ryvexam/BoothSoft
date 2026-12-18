@@ -662,3 +662,12 @@ un événement supprimé ou renommé ne compte plus). Photos, quota et dossier s
   dernière photo prise (ou une image de test), calculés dans un fil de travail.
 - Un nom changé sur la borne est gardé ; il ne suit le site que si le nom change sur le site.
 
+### 13.4 Corrections (0.25.1)
+
+- Le bouton « Cadre de l'événement (site) » de Format du tirage (§ 13) est retiré : depuis
+  le § 13.3 les cadres sont rangés par location, et ce bouton téléchargeait ceux d'une
+  location absente du planning, donc jamais utilisés. Tout passe par le planning.
+- L'événement choisi à la main (§ 13.2) reste choisi quand on change son nom ou sa date sur
+  la borne, ou quand une synchronisation le renomme ou le déplace (il est repéré par son
+  dossier, qui dépend du nom et de la date).
+

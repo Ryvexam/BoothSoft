@@ -1197,6 +1197,9 @@ impl Kiosk {
         let show_past_id = egui::Id::new("planning-show-past");
         let mut show_past = ui.ctx().data(|d| d.get_temp::<bool>(show_past_id)).unwrap_or(false);
         let active = self.storage.settings.active_event.clone();
+        // The event chosen by hand is known by its folder (date + name): it must follow a
+        // new name or date typed here.
+        let active_index = self.storage.settings.events.iter().position(|e| !active.is_empty() && e.folder() == active);
         self.poll_frames_download();
         let downloading = self.frames_downloading();
         let ready = self.upload_ready();
@@ -1270,6 +1273,9 @@ impl Kiosk {
         if let Some(reference) = download { self.start_frames_download(ui.ctx(), Some(reference)); }
         if let Some((reference, name)) = preview { self.start_frame_preview(ui.ctx(), &reference, &name); }
         ui.ctx().data_mut(|d| d.insert_temp(show_past_id, show_past));
+        if let Some(event) = active_index.and_then(|i| self.storage.settings.events.get(i)) {
+            self.storage.settings.active_event = event.folder();
+        }
         if let Some(folder) = activate {
             crate::log::info(format!("Event chosen by hand in maintenance: {folder}"));
             self.storage.settings.active_event = folder;
@@ -2075,7 +2081,8 @@ impl Kiosk {
                 });
             }
             divider(ui, pal);
-            self.website_frames_row(ui, pal);
+            ui.label(text(tr!(fr: "Les cadres d'une location du site se récupèrent dans Événement › Planning (« Synchroniser avec le site ») et priment pendant cet événement.",
+                              en: "A website booking's frames come from Event › Schedule (“Sync with the website”) and take over during that event."), 13.0, pal.muted));
         });
         self.storage.settings.print_orientation = match choice { 0 => O::Landscape, 1 => O::Portrait, _ => O::Guest };
         if let Some(portrait) = reset {

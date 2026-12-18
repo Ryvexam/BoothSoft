@@ -22,7 +22,7 @@ jamais à ces fichiers.
 - **Mise au point** : par défaut, celle réglée **une fois sur l'appareil** (objectif sur
   **MF** : faire le point sur une personne à la place des invités, puis passer en MF). En
   option (Maintenance › Caméra › « Mise au point automatique », désactivée par défaut) :
-  autofocus live sur les visages lancé 2 s avant la photo, arrêté 1,5 s plus tard, photo
+  autofocus live sur les visages (mode réglé sur l'appareil au premier autofocus seulement, jamais quand l'option est désactivée) lancé 2 s avant la photo, arrêté 1,5 s plus tard, photo
   prise sans refaire le point. Dans une salle sombre (ISO 1600 et plus), l'autofocus live du
   2000D cherche et peut laisser la photo floue : le garder désactivé.
   `BOOTHSOFT_CANON_AF=1` refait en plus le point au déclenchement (plus lent).

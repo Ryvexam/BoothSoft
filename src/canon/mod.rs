@@ -236,6 +236,8 @@ struct Session {
     photo_size: Option<(u32, u32)>,
     /// Live-view autofocus running until then (started during the countdown).
     af_until: Option<Instant>,
+    /// Face-detection focusing was asked of the camera (first autofocus of the session).
+    af_face_set: bool,
 }
 
 struct Engine {
@@ -354,6 +356,7 @@ impl Engine {
             autofocus: std::env::var_os("BOOTHSOFT_CANON_AF").is_some_and(|v| v == "1"),
             photo_size: None,
             af_until: None,
+            af_face_set: false,
         });
         // Photos go to the computer, not to a card (none is needed in the camera).
         self.set_u32_patiently(sdk::PROP_SAVE_TO, sdk::SAVE_TO_HOST).map_err(|code| { self.close(); format!("Canon save-to-computer: {}", sdk::error_text(code)) })?;
@@ -382,11 +385,6 @@ impl Engine {
                 Ok(()) => crate::log::info("Canon: manual mode, ISO set to auto"),
                 Err(code) => crate::log::info(format!("Canon: ISO auto refused ({})", sdk::error_text(code))),
             }
-        }
-        // Live-view focus on faces (the guests), where the camera offers it.
-        match self.set_u32_patiently(sdk::PROP_EVF_AF_MODE, sdk::EVF_AF_FACE) {
-            Ok(()) => crate::log::info("Canon: live view focus on faces"),
-            Err(code) => crate::log::info(format!("Canon: face focus not available ({})", sdk::error_text(code))),
         }
         let model = self.get_string(sdk::PROP_PRODUCT_NAME).unwrap_or_else(|| "Canon EOS".into());
         if let Some(session) = self.session.as_mut() { session.model = model; }
@@ -435,6 +433,15 @@ impl Engine {
     /// Starts the live-view autofocus (on the faces): sent during the countdown so the
     /// photo itself is taken without refocusing. Stopped by `af_tick` 1.5 s later.
     fn focus(&mut self) {
+        // Face mode is set at the first autofocus only: with autofocus off (the default),
+        // the camera's own focusing method is left as the operator set it.
+        if self.session.as_ref().is_some_and(|s| s.live_view && !s.af_face_set) {
+            match self.set_u32_patiently(sdk::PROP_EVF_AF_MODE, sdk::EVF_AF_FACE) {
+                Ok(()) => crate::log::info("Canon: live view focus on faces"),
+                Err(code) => crate::log::info(format!("Canon: face focus not available ({})", sdk::error_text(code))),
+            }
+            if let Some(session) = self.session.as_mut() { session.af_face_set = true; }
+        }
         let (Some(api), Some(session)) = (self.api.as_ref(), self.session.as_mut()) else { return };
         if !session.live_view { return; }
         // SAFETY: valid session handle, on the kit's thread.
