@@ -21,7 +21,7 @@ ael.Component("app") {
     preserves = [ref.invariant("guard_safe_mode")]
 }
 impl.Bind(ref.component("app")) {
-    owns = [impl.glob("src/main.rs"), impl.glob("src/app.rs"), impl.glob("src/lib.rs"), impl.glob("src/autostart.rs"), impl.glob("src/log.rs"), impl.glob("src/watchdog.rs"), impl.glob("src/bin/boothsoft-guard.rs")]
+    owns = [impl.glob("src/main.rs"), impl.glob("src/app.rs"), impl.glob("src/lib.rs"), impl.glob("src/autostart.rs"), impl.glob("src/log.rs"), impl.glob("src/watchdog.rs"), impl.glob("src/bin/boothsoft-guard.rs"), impl.glob("build.rs")]
 }
 
 ael.Component("guest_ui") {
