@@ -138,6 +138,13 @@ pub fn month_short(month0: usize) -> &'static str {
     match lang() { Lang::Fr => FR[month0 % 12], Lang::En => EN[month0 % 12] }
 }
 
+/// Full month name, as a heading (« Décembre », "December").
+pub fn month_title(month0: usize) -> &'static str {
+    const FR: [&str; 12] = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+    const EN: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    match lang() { Lang::Fr => FR[month0 % 12], Lang::En => EN[month0 % 12] }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

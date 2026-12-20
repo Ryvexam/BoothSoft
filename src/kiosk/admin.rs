@@ -1182,6 +1182,7 @@ impl Kiosk {
     }
 
     fn page_event(&mut self, ui: &mut egui::Ui, pal: &Pal) {
+        use chrono::Datelike;
         let now = chrono::Local::now().naive_local();
         let current = self.current_event();
         card(ui, pal, "", "", |ui| {
@@ -1212,8 +1213,23 @@ impl Kiosk {
         let mut activate: Option<String> = None;
         let mut preview: Option<(String, String)> = None;
         let root = self.storage.root.clone();
-        let show_past_id = egui::Id::new("planning-show-past");
-        let mut show_past = ui.ctx().data(|d| d.get_temp::<bool>(show_past_id)).unwrap_or(false);
+        // Calendar state (kept between frames, reset with the maintenance session): the month
+        // shown and the day whose events are edited below the grid.
+        let cal_id = egui::Id::new("planning-calendar");
+        let today = now.date();
+        let stored = ui.ctx().data(|d| d.get_temp::<(i32, i32)>(cal_id));
+        let from_ce = |d: i32| chrono::NaiveDate::from_num_days_from_ce_opt(d).unwrap_or(today);
+        let (mut month, mut selected) = match stored {
+            Some((m, s)) => (from_ce(m), from_ce(s)),
+            None => {
+                // First look: the day of the event running now, else the next one, else today.
+                let events = &self.storage.settings.events;
+                let day = events.iter().find(|e| e.contains(now)).or_else(|| events.iter().filter(|e| e.window().0 > now).min_by_key(|e| e.window().0))
+                    .map_or(today, EventSlot::date);
+                (day, day)
+            }
+        };
+        month = month.with_day(1).unwrap_or(month);
         let active = self.storage.settings.active_event.clone();
         // The event chosen by hand is known by its folder (date + name): it must follow a
         // new name or date typed here.
@@ -1221,22 +1237,24 @@ impl Kiosk {
         self.poll_frames_download();
         let downloading = self.frames_downloading();
         let ready = self.upload_ready();
-        card(ui, pal, tr!(fr: "Planning", en: "Schedule"), tr!(fr: "Chaque événement a ses horaires : ses photos ont leur propre dossier et leur propre quota de tirages.", en: "Each event has its own hours: its photos get their own folder and print quota."), |ui| {
+        card(ui, pal, tr!(fr: "Planning", en: "Schedule"), tr!(fr: "Touchez un jour pour voir et modifier ses événements. Chacun a ses horaires, son dossier de photos et son quota de tirages.", en: "Tap a day to see and edit its events. Each has its own hours, photo folder and print quota."), |ui| {
             let count = self.storage.settings.events.len();
-            let past = self.storage.settings.events.iter().filter(|e| now >= e.window().1 && e.folder() != active).count();
-            ui.horizontal(|ui| {
-                let mut choice = u8::from(show_past);
-                segmented_wide(ui, pal, &mut choice, &[(0, tr!(fr: "En cours et à venir", en: "Current and upcoming")), (1, tr!(fr: "Tous", en: "All"))]);
-                show_past = choice == 1;
-                if past > 0 && !show_past { ui.label(text(tr!(fr: format!("{past} passé(s) masqué(s)"), en: format!("{past} past hidden")), 14.0, pal.muted)); }
-            });
+            if let Some(day) = calendar(ui, pal, &self.storage.settings.events, &active, now, &mut month, selected) {
+                selected = day;
+            }
+            ui.add_space(12.0);
+            let weekday = crate::i18n::weekday_short(selected.weekday().num_days_from_monday() as usize);
+            let month_name = crate::i18n::month_short(selected.month0() as usize);
+            ui.label(RichText::new(tr!(fr: format!("{weekday} {} {month_name} {}", selected.day(), selected.year()), en: format!("{weekday}, {month_name} {}, {}", selected.day(), selected.year())))
+                .font(ui::display(18.0)).color(pal.ink));
             let mut shown = 0;
+            let mut moved_to = None;
             for index in 0..count {
                 let event = &mut self.storage.settings.events[index];
+                if !event.on_day(selected) { continue; }
                 let (start, end) = event.window();
                 let folder = event.folder();
                 let chosen = !active.is_empty() && folder == active;
-                if !show_past && now >= end && !chosen { continue; }
                 if shown > 0 { divider(ui, pal); }
                 shown += 1;
                 let state = if chosen { tr!(fr: "Utilisé maintenant (choisi à la main)", en: "In use now (chosen by hand)") } else if now >= end { tr!(fr: "Terminé", en: "Over") } else if now >= start { tr!(fr: "En cours", en: "Running") } else { tr!(fr: "À venir", en: "Upcoming") };
@@ -1248,6 +1266,8 @@ impl Kiosk {
                 });
                 let until = if event.end_date.is_empty() { String::new() } else { tr!(fr: format!("Jusqu'au {}", event.end_date), en: format!("Until {}", event.end_date)) };
                 row(ui, pal, tr!(fr: "Date", en: "Date"), &until, |ui| { date_stepper(ui, pal, &mut event.date); });
+                // A date stepped here moves the event: the calendar follows it.
+                if !event.on_day(selected) { moved_to = Some(event.date()); }
                 if !event.reference.is_empty() {
                     let reference = event.reference.clone();
                     let has = |portrait: bool| crate::gallery_upload::event_frame_file(&root, &reference, portrait).is_some_and(|p| p.is_file());
@@ -1282,24 +1302,22 @@ impl Kiosk {
             if count == 0 {
                 ui.label(text(tr!(fr: "Aucun événement planifié : toutes les photos vont dans l'événement par défaut.", en: "No event planned: every photo goes to the default event."), 14.0, pal.muted));
             } else if shown == 0 {
-                ui.label(text(tr!(fr: "Aucun événement en cours ni à venir.", en: "No current or upcoming event."), 14.0, pal.muted));
+                ui.label(text(tr!(fr: "Aucun événement ce jour-là.", en: "No event on this day."), 14.0, pal.muted));
             }
+            if let Some(day) = moved_to { selected = day; month = day.with_day(1).unwrap_or(day); }
             ui.add_space(4.0);
             self.site_sync_button(ui, pal);
             ui.add_space(4.0);
-            if btn(ui, pal, tr!(fr: "+  Ajouter un événement", en: "+  Add an event"), Btn::Primary).clicked() {
-                let mut slot = EventSlot::default();
-                // Next free evening by default: after the last planned event.
-                if let Some(last) = self.storage.settings.events.iter().map(EventSlot::date).max() {
-                    slot.date = (last + chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
-                }
+            if btn(ui, pal, tr!(fr: "+  Ajouter un événement ce jour-là", en: "+  Add an event on this day"), Btn::Primary).clicked() {
+                // On the day being looked at: tap the day in the calendar, then add.
+                let slot = EventSlot { date: selected.format("%Y-%m-%d").to_string(), ..EventSlot::default() };
                 self.storage.settings.events.push(slot);
             }
         });
+        ui.ctx().data_mut(|d| d.insert_temp(cal_id, (month.num_days_from_ce(), selected.num_days_from_ce())));
         if remove.is_some() { self.pending_event_delete = remove; }
         if let Some(reference) = download { self.start_frames_download(ui.ctx(), Some(reference)); }
         if let Some((reference, name)) = preview { self.start_frame_preview(ui.ctx(), &reference, &name); }
-        ui.ctx().data_mut(|d| d.insert_temp(show_past_id, show_past));
         if let Some(event) = active_index.and_then(|i| self.storage.settings.events.get(i)) {
             self.storage.settings.active_event = event.folder();
         }
@@ -2059,6 +2077,91 @@ impl Kiosk {
             None => {}
         }
     }
+}
+
+/// Month calendar of the planning: ‹ month ›, weekdays, then one tappable cell per day with
+/// the names of its events. Returns the day tapped. `month` is the first day of the month
+/// shown; the arrows change it in place.
+fn calendar(ui: &mut egui::Ui, pal: &Pal, events: &[EventSlot], active: &str, now: chrono::NaiveDateTime,
+            month: &mut chrono::NaiveDate, selected: chrono::NaiveDate) -> Option<chrono::NaiveDate> {
+    use chrono::Datelike;
+    let today = now.date();
+    let mut tapped = None;
+    let width = ui.available_width();
+    // Header: arrows on both sides of the month, « Aujourd'hui » on the right.
+    ui.allocate_ui_with_layout(Vec2::new(width, 56.0), Layout::left_to_right(Align::Center), |ui| {
+        let arrow = |ui: &mut egui::Ui, label: &str| ui.add(egui::Button::new(strong(label, 24.0, pal.ink)).fill(pal.bg)
+            .stroke(Stroke::new(1.0_f32, pal.line)).corner_radius(26).min_size(Vec2::new(56.0, 52.0))).clicked();
+        if arrow(ui, "‹") { *month = month.checked_sub_months(chrono::Months::new(1)).unwrap_or(*month); }
+        let title = format!("{} {}", crate::i18n::month_title(month.month0() as usize), month.year());
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(240.0, 52.0), Sense::hover());
+        ui.painter().text(rect.center(), Align2::CENTER_CENTER, title, ui::display(22.0), pal.ink);
+        if arrow(ui, "›") { *month = month.checked_add_months(chrono::Months::new(1)).unwrap_or(*month); }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if btn(ui, pal, tr!(fr: "Aujourd'hui", en: "Today"), Btn::Secondary).clicked() {
+                *month = today.with_day(1).unwrap_or(today);
+                tapped = Some(today);
+            }
+        });
+    });
+    ui.add_space(6.0);
+    let gap = 6.0;
+    let cell_w = ((width - gap * 6.0) / 7.0).floor();
+    let (head, _) = ui.allocate_exact_size(Vec2::new(width, 26.0), Sense::hover());
+    for col in 0..7 {
+        let x = head.left() + col as f32 * (cell_w + gap) + cell_w / 2.0;
+        ui.painter().text(Pos2::new(x, head.center().y), Align2::CENTER_CENTER, crate::i18n::weekday_short(col), ui::bold(13.5), pal.muted);
+    }
+    // Weeks start on Monday; as many rows as the month needs (4 to 6).
+    let first = *month;
+    let lead = first.weekday().num_days_from_monday() as i64;
+    let next = first.checked_add_months(chrono::Months::new(1)).unwrap_or(first);
+    let days_in_month = (next - first).num_days();
+    let rows = (lead + days_in_month + 6) / 7;
+    let cell_h = 92.0;
+    let (grid, _) = ui.allocate_exact_size(Vec2::new(width, rows as f32 * (cell_h + gap) - gap), Sense::hover());
+    let start = first - chrono::Duration::days(lead);
+    for i in 0..rows * 7 {
+        let day = start + chrono::Duration::days(i);
+        let (r, c) = ((i / 7) as f32, (i % 7) as f32);
+        let rect = Rect::from_min_size(Pos2::new(grid.left() + c * (cell_w + gap), grid.top() + r * (cell_h + gap)), Vec2::new(cell_w, cell_h));
+        let response = ui.interact(rect, egui::Id::new(("planning-day", day.num_days_from_ce())), Sense::click());
+        if response.clicked() { tapped = Some(day); }
+        let in_month = day.month() == first.month();
+        let is_selected = day == selected;
+        let fill = if is_selected { ui::alpha(pal.primary, 28) } else if in_month { pal.bg } else { Color32::TRANSPARENT };
+        let stroke = if is_selected { Stroke::new(2.0_f32, pal.primary) } else if response.hovered() { Stroke::new(1.0_f32, ui::alpha(pal.primary, 120)) } else { Stroke::new(1.0_f32, pal.line) };
+        let painter = ui.painter();
+        painter.rect(rect, CornerRadius::same(10), fill, stroke, StrokeKind::Inside);
+        let number_pos = Pos2::new(rect.left() + 18.0, rect.top() + 16.0);
+        let number_color = if day == today {
+            painter.circle_filled(number_pos, 13.0, pal.primary);
+            pal.on_primary
+        } else if in_month { pal.ink } else { ui::alpha(pal.muted, 140) };
+        painter.text(number_pos, Align2::CENTER_CENTER, day.day().to_string(), ui::bold(15.0), number_color);
+        // Up to two events by name; beyond that the second line says how many more.
+        let on_day: Vec<&EventSlot> = events.iter().filter(|e| e.on_day(day)).collect();
+        let mut y = rect.top() + 34.0;
+        for (n, event) in on_day.iter().enumerate() {
+            let more = on_day.len() - n;
+            if n == 1 && more > 1 {
+                painter.text(Pos2::new(rect.left() + 8.0, y + 11.0), Align2::LEFT_CENTER, tr!(fr: format!("+{more} événements"), en: format!("+{more} events")), ui::bold(12.5), pal.muted);
+                break;
+            }
+            let (from, to) = event.window();
+            let color = if !active.is_empty() && event.folder() == active { pal.accent } else if now >= to { pal.muted } else if now >= from { pal.ok } else { pal.primary };
+            let chip = Rect::from_min_size(Pos2::new(rect.left() + 5.0, y), Vec2::new(cell_w - 10.0, 24.0));
+            painter.rect_filled(chip, CornerRadius::same(6), ui::alpha(color, if in_month { 230 } else { 120 }));
+            // The name alone: the hours are in the editor below, and a cell is narrow.
+            let mut job = egui::text::LayoutJob::simple_singleline(event.name.clone(), ui::bold(12.5), ui::readable_on(color));
+            job.wrap = egui::text::TextWrapping { max_width: chip.width() - 10.0, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+            let galley = painter.layout_job(job);
+            painter.galley(Pos2::new(chip.left() + 5.0, chip.center().y - galley.size().y / 2.0), galley, ui::readable_on(color));
+            y += 28.0;
+        }
+    }
+    if let Some(day) = tapped { if day.month() != month.month() || day.year() != month.year() { *month = day.with_day(1).unwrap_or(day); } }
+    tapped
 }
 
 /// Segmented control with word labels (wider segments).

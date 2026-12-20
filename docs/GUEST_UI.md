@@ -30,6 +30,12 @@ up (`wake_on_motion`, default on); a tap wakes it too.
 ## Events, burst mode, start-up
 
 * **Events** (Maintenance → Événements): a planning of named events with a date
+  and hours, shown as a month calendar (weeks from Monday, ‹ › to change month,
+  « Aujourd'hui »). Each day cell lists its events by name, coloured by state
+  (running, upcoming, over, chosen by hand); an event over several days appears
+  on each of its days, a party ending past midnight only on its evening. Tapping
+  a day opens its events below the grid for editing, and « Ajouter un événement
+  ce jour-là » adds one on that day. Events have a date
   and hours (`end` ≤ `start` = runs past midnight). The event covering the
   current time is used automatically, otherwise the default event. Photos are
   stored per event: `sessions/<date>-<nom>/<séance>/photo-NN.jpg` with the
@@ -135,6 +141,19 @@ mode, against a local copy of the website (`docs/specs/GALLERY_UPLOAD.md`).
 
 No repaint loop once the gallery is shown (the dialog repaints at 15 fps only while a
 worker runs, like the event export).
+
+### Maintenance: planning as a calendar (20/12/2026)
+
+Linux x86_64, Xvfb 1280×800 + llvmpipe, release build, static synthetic camera, 7 events
+in December. Same scenario before (list) and after (calendar).
+
+| Step | Before: CPU / RSS | After: CPU / RSS |
+| --- | --- | --- |
+| Événements page open (1.5 s) | 15.0 % / 138.3 MB | 15.6 % / 140.6 MB |
+| Scroll 6 notches (1.5 s) | 26.1 % / 139.6 MB | 26.7 % / 141.8 MB |
+| Idle on the page (5 s) | 0.0 % | 0.0 % |
+
+The grid is painted shapes and short labels: no texture, no repaint loop.
 
 ## Without a GPU (software OpenGL)
 
