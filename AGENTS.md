@@ -158,6 +158,7 @@ Accès maintenance dans un scénario : 5 clics rapides en (50, 50) sur le live.
 
 | Fichier | Rôle |
 | --- | --- |
+| `build.rs`, `assets/icon/` | Icône de l'application (générée avec Codex, `scripts/icon/make_icon.py`) : intégrée à l'exécutable Windows (`build.rs`), à la fenêtre (`app.rs`) et à l'app macOS (`scripts/package-macos.sh`) ; elle suit donc chaque mise à jour |
 | `src/main.rs` | Une ligne : `boothsoft::app::run(Extensions::default())` |
 | `src/app.rs` | Point d'entrée de l'application (arguments, thème, fenêtre eframe) et `Extensions` (caméras d'un dépôt privé, `docs/EXTENSIONS.md`) |
 | `src/kiosk.rs` | État de la borne, machine à écrans, tous les écrans invités |

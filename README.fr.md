@@ -1,171 +1,164 @@
 <div align="center">
 
-# 📸 BoothSoft
+<img src="assets/icon/boothsoft.png" alt="Icône de BoothSoft" width="128">
+
+# BoothSoft
 
 ### La borne photo libre qui travaille toute seule.
 
 Les invités touchent l'écran, prennent la pose et repartent avec leur tirage 10×15.<br>
 Sans cloud, sans abonnement, sans opérateur — sur un petit mini-PC.
 
-<a href="LICENSE"><img alt="License: CPAL-1.0" src="https://img.shields.io/badge/licence-CPAL%201.0-2563eb?style=for-the-badge"></a> <img alt="Written in Rust" src="https://img.shields.io/badge/100%25-Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white"> <img alt="Offline first" src="https://img.shields.io/badge/works-offline-16a34a?style=for-the-badge"> <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-f0477d?style=for-the-badge"></a>
+<a href="https://github.com/Ryvexam/BoothSoft/releases/latest"><img alt="Dernière version" src="https://img.shields.io/github/v/release/Ryvexam/BoothSoft?style=for-the-badge&color=f0477d&label=version"></a>
+<a href="LICENSE"><img alt="Licence : CPAL-1.0" src="https://img.shields.io/badge/licence-CPAL%201.0-2563eb?style=for-the-badge"></a>
+<img alt="100 % Rust" src="https://img.shields.io/badge/100%25-Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white">
+<img alt="Hors ligne" src="https://img.shields.io/badge/fonctionne-hors%20ligne-16a34a?style=for-the-badge">
 
-<img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?logo=windows&logoColor=white"> <img alt="macOS" src="https://img.shields.io/badge/macOS-supported-111111?logo=apple&logoColor=white"> <img alt="Linux" src="https://img.shields.io/badge/Linux-X11%20%7C%20Wayland-f5b301?logo=linux&logoColor=black"> <img alt="Version" src="https://img.shields.io/badge/version-0.20%20(early)-8b5cf6"> <img alt="Attribution required" src="https://img.shields.io/badge/attribution-required-f59e0b">
-
-<img alt="Idle CPU" src="https://img.shields.io/badge/idle%20CPU-0%20%25-16a34a"> <img alt="Memory" src="https://img.shields.io/badge/memory-~130%20MB-16a34a"> <img alt="Binary size" src="https://img.shields.io/badge/binary-~12%20MB-16a34a"> <img alt="Live view" src="https://img.shields.io/badge/live%20view-30%20fps-0ea5e9"> <img alt="Telemetry" src="https://img.shields.io/badge/telemetry-none-64748b"> <img alt="Network" src="https://img.shields.io/badge/network-opt--in%20upload%20only-64748b">
-
-<a href="https://github.com/Ryvexam/BoothSoft/actions/workflows/native.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/Ryvexam/BoothSoft/native.yml?branch=main&label=build&logo=github"></a> <a href="https://github.com/Ryvexam/BoothSoft/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/Ryvexam/BoothSoft?style=flat&logo=github&color=f0477d"></a> <a href="https://github.com/Ryvexam/BoothSoft/issues"><img alt="Issues" src="https://img.shields.io/github/issues/Ryvexam/BoothSoft"></a> <a href="https://github.com/Ryvexam/BoothSoft/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/Ryvexam/BoothSoft"></a> <img alt="Code size" src="https://img.shields.io/github/languages/code-size/Ryvexam/BoothSoft"> <img alt="Top language" src="https://img.shields.io/github/languages/top/Ryvexam/BoothSoft?logo=rust">
+<a href="https://github.com/Ryvexam/BoothSoft/actions/workflows/release.yml"><img alt="Version signée" src="https://img.shields.io/github/actions/workflow/status/Ryvexam/BoothSoft/release.yml?branch=main&label=version%20sign%C3%A9e&logo=github"></a>
+<a href="https://github.com/Ryvexam/BoothSoft/actions/workflows/architecture.yml"><img alt="Architecture" src="https://img.shields.io/github/actions/workflow/status/Ryvexam/BoothSoft/architecture.yml?branch=main&label=architecture&logo=github"></a>
+<img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?logo=windows&logoColor=white">
+<img alt="macOS" src="https://img.shields.io/badge/macOS-compatible-111111?logo=apple&logoColor=white">
+<img alt="Linux" src="https://img.shields.io/badge/Linux-X11%20%7C%20Wayland-f5b301?logo=linux&logoColor=black">
+<img alt="CPU au repos" src="https://img.shields.io/badge/CPU%20au%20repos-0%20%25-16a34a">
+<img alt="Télémétrie" src="https://img.shields.io/badge/t%C3%A9l%C3%A9m%C3%A9trie-aucune-64748b">
 
 [English](README.md) · **Français**
 
-[Fonctionnalités](#-fonctionnalités) ·
-[Captures](#-captures-décran) ·
-[Performances](#-performances) ·
-[Démarrage rapide](#-démarrage-rapide) ·
-[Feuille de route](#-état-du-projet-et-feuille-de-route) ·
-[Contribuer](#-contribuer)
+[Pourquoi](#-pourquoi-boothsoft) · [Fonctionnalités](#-fonctionnalités) · [Captures](#%EF%B8%8F-captures-décran) · [Installer](#-installer) · [Compiler](#%EF%B8%8F-compiler-depuis-les-sources) · [Thèmes](#-thèmes) · [Architecture](#-architecture) · [Feuille de route](#-feuille-de-route) · [Contribuer](#-contribuer)
 
 <br>
 
 <img src="docs/media/demo.gif" alt="Démonstration : live, rafale de 5 photos, choix des tirages" width="760">
 
-<sub>Enregistré avec le thème livré « Party » et la caméra simulée intégrée ·
-<a href="docs/media/demo.mp4">vidéo complète (36 s)</a></sub>
+<sub>Thème livré « Party », caméra simulée intégrée · <a href="docs/media/demo.mp4">vidéo complète (36 s)</a></sub>
 
 </div>
 
 ---
 
-> [!NOTE]
-> L'interface parle **anglais** et **français**. Elle suit la langue de l'ordinateur
-> (anglais si l'ordinateur est dans une autre langue) et peut être fixée en maintenance.
-> L'espagnol et le chinois sont prévus ([spécification](docs/specs/LANGUAGES.md)).
+## 💡 Pourquoi BoothSoft
 
-## ✨ Pourquoi BoothSoft
-
-Les logiciels de borne photo du marché sont complets, mais ils demandent un abonnement,
-un compte et une machine confortable. BoothSoft part du besoin réel d'un loueur :
-**une borne qui s'allume et travaille seule toute une soirée**.
+Les suites commerciales de photobooth sont complètes, mais elles demandent un
+abonnement, un compte et une machine confortable. BoothSoft part de ce dont un loueur a
+vraiment besoin : **une borne qu'on allume et qui tient seule toute une soirée**.
 
 | | | |
 | :--- | :--- | :--- |
-| 🔌 **Hors ligne**<br>Aucun compte, aucun cloud, aucun port ouvert, aucune télémétrie. | 🪶 **Poids plume**<br>0 % de processeur au repos, environ 140 Mo de mémoire, un exécutable de 12 Mo. | 👆 **Pensé pour le doigt**<br>Gros boutons, animations courtes au toucher, aucun clavier côté invités. |
-| 🗓️ **Autonome**<br>Planning d'événements, veille et réveil automatiques, lancement au démarrage. | 🎨 **Personnalisable**<br>Couleurs, logo, écran d'accueil et textes dans un simple dossier. | 🦀 **100 % Rust**<br>Un seul exécutable natif. Ni moteur web, ni langage de script. |
+| 🔌 **Hors ligne par conception**<br>Ni compte, ni cloud, ni port ouvert, ni télémétrie. | 🪶 **Ultra léger**<br>0 % de CPU au repos, environ 140 Mo de RAM, un seul exécutable natif. | 👆 **Pensé pour le doigt**<br>Grandes cibles, animations courtes au toucher, aucun clavier nulle part. |
+| 🗓️ **Autonome**<br>Calendrier des événements, veille et réveil à l'approche, lancement au démarrage, gardien. | 🔄 **Mise à jour en un bouton**<br>Versions signées (Ed25519), retour arrière automatique si une version ne démarre pas. | 🦀 **100 % Rust**<br>Pas de moteur web, pas de langage de script, rien d'autre à installer. |
 
-## 🚀 Fonctionnalités
+## ✨ Fonctionnalités
 
-| | |
-| --- | --- |
-| **Live vidéo** | 30 images/s, en miroir, avec un guide montrant ce qui sera imprimé |
-| **Filtres en direct** | 6 filtres (Naturel, Éclat, Doux, N&B, Sépia, Vintage), chacun en vignette vivante |
-| **Modes de prise de vue** | *Une photo* ou *Rafale* (3 à 10 photos, une consigne de pose à chacune), au choix de l'invité |
-| **Livre d'or vidéo** | En option : test du micro avec jauge en direct, puis message vidéo de 2 à 30 s avec le son pour les hôtes (AVI, sans réencodage) |
-| **Choix des tirages** | Après une rafale, on fait défiler les photos au doigt et on choisit les tirages de chacune |
-| **Cadre d'impression** | Un PNG posé sur la photo, format 10×15 ; la photo se place dans la zone transparente du cadre, détectée automatiquement |
-| **Paysage et portrait** | Paysage, portrait ou au choix de l'invité, chacun avec son cadre ; tirage portrait tourné pour l'imprimante, jamais déformé |
-| **Impression** | Imprimante par défaut du système, exemplaires par photo, quota par événement |
-| **Événements** | Planning avec dates et horaires ; chaque événement a son dossier de photos et son quota |
-| **Veille** | Écran d'accueil après quelques minutes ; réveil au toucher ou quand quelqu'un s'approche |
-| **Thèmes** | Un dossier avec un `config.toml` et quelques PNG ; import par ZIP |
-| **Maintenance** | Panneau protégé par code, entièrement tactile, aux couleurs du thème |
-| **Mode borne** | Plein écran, lancement au démarrage de l'ordinateur |
+<table>
+<tr><td width="50%" valign="top">
 
-### Le déroulé d'une séance
+**Pour les invités**
+
+- 📷 **Live** à 30 images/s, en miroir, qui montre exactement ce qui sera imprimé
+- 🎨 **6 filtres en temps réel**, chacun en vignette animée
+- ⚡ **Une photo ou rafale** (3 à 10 photos, une pose différente à chaque fois)
+- 🖨️ **Choix des tirages** après une rafale, nombre d'exemplaires par photo
+- 🖼️ **Cadres** paysage et portrait, un par événement
+- 🎥 **Livre d'or vidéo** (en option) : un petit message avec le son pour les mariés
+- 🌍 **Français et anglais**, selon la langue de l'ordinateur
+
+</td><td width="50%" valign="top">
+
+**Pour l'exploitant**
+
+- 🗓️ **Calendrier du mois** : chaque événement a ses jours, son dossier de photos et son quota de tirages
+- 🔁 **Synchronisation avec votre site** (en option) : réservations, tirages vendus et cadres
+- 🧹 **Tri des photos** : parcourir les photos d'un événement et supprimer celles à ne pas garder ni envoyer
+- 🖨️ **Imprimante auto-gérée** : état lu dans la file du système, papier restant, aide guidée
+- 💾 **Copie sur clé USB** de chaque photo, en continu
+- 📤 **Envoi de la galerie** (sur demande) : le ZIP d'un événement vers votre propre site, à la main
+- 🔒 **Maintenance protégée par code**, entièrement tactile, aux couleurs du thème
+
+</td></tr>
+</table>
+
+**Appareils photo** : webcams USB sur tous les systèmes, et **Canon EOS** en USB (live,
+photos pleine résolution, mise au point pendant le décompte) grâce au kit de Canon
+chargé au lancement — voir [`docs/CANON.md`](docs/CANON.md). **Imprimantes** : toute
+imprimante installée sur le système ; pensé pour les imprimantes 10×15 à sublimation
+thermique (DNP et équivalentes).
+
+### Déroulé d'une séance
 
 ```mermaid
 flowchart LR
     S(["Écran de veille"]) -- toucher ou présence --> L["Live + filtres"]
     L -- Une photo --> C1["Décompte"]
     L -- Rafale --> C2["Décompte"]
-    C1 --> R["Aperçu et impression"]
+    C1 --> R["Revue et impression"]
     C2 --> B["N photos, N poses"] --> P["Choix des tirages"]
     R --> T(["Merci"])
     P --> T
     T -- 5 s --> L
-    L -. 5 min sans personne .-> S
+    L -. inactivité .-> S
 ```
 
 ## 🖼️ Captures d'écran
 
-Toutes les captures utilisent le thème livré, **Party**.
+Thème livré **Party**, caméra simulée.
 
-| Écran de veille | Live et filtres en direct |
+| Écran de veille | Live et filtres en temps réel |
 | :---: | :---: |
 | <img src="docs/media/fr/01-welcome.png" width="420"> | <img src="docs/media/fr/03-filters.png" width="420"> |
-| **Décompte** | **Après une rafale : choix des tirages** |
-| <img src="docs/media/fr/04-countdown.png" width="420"> | <img src="docs/media/fr/05-burst-picker.png" width="420"> |
-| **Aperçu du tirage** | **Nombre d'exemplaires** |
-| <img src="docs/media/fr/06-review.png" width="420"> | <img src="docs/media/fr/07-copies.png" width="420"> |
-| **Remerciement** | **Maintenance** |
-| <img src="docs/media/fr/08-thanks.png" width="420"> | <img src="docs/media/fr/09-maintenance.png" width="420"> |
-
-## ⚡ Performances
-
-Mesuré sur une machine Linux à 2 cœurs **sans carte graphique** (rendu logiciel), avec
-la caméra simulée. C'est le pire cas ; la méthode et les tableaux complets sont dans
-[`docs/GUEST_UI.md`](docs/GUEST_UI.md).
-
-| Situation | Processeur (1 cœur = 100 %) | Mémoire |
-| --- | --- | --- |
-| Au repos, n'importe quel écran | **0 %** | ~140 Mo |
-| Veille avec détection de présence | ~1 % | ~140 Mo |
-| Live 30 images/s, scène immobile | ~19 % | ~140 Mo |
-| Live 30 images/s, scène animée | ~48 % | ~140 Mo |
-| Rafale et choix des tirages | — | ~165 Mo en pointe |
-
-Avec une puce graphique, le rendu quitte le processeur. Ces chiffres n'ont **pas encore**
-été mesurés sur Windows ni sur du matériel de borne réel.
+| **Après une rafale : choix des tirages** | **Revue du tirage** |
+| <img src="docs/media/fr/05-burst-picker.png" width="420"> | <img src="docs/media/fr/06-review.png" width="420"> |
+| **Vue d'ensemble de la maintenance** | **Calendrier des événements** |
+| <img src="docs/media/fr/09-maintenance.png" width="420"> | <img src="docs/media/fr/10-events.png" width="420"> |
 
 <details>
-<summary><b>Comment ça reste aussi léger</b></summary>
+<summary><b>Plus de captures</b></summary>
 
-- Un écran immobile ne se redessine jamais. Les animations sont courtes (≤ 250 ms), déclenchées par un toucher, et s'arrêtent seules.
-- L'image de la caméra part directement dans une texture OpenGL ; filtre, miroir et recadrage se font dans un shader.
-- Rien de lent sur le fil d'interface : décodage, encodage, disque et impression vivent dans des fils de travail.
-- Quand rien ne bouge devant la caméra, les images ne sont pas redessinées.
-- Les tampons d'image sont recyclés ; le redimensionnement utilise le SIMD.
+| Décompte | Nombre d'exemplaires | Merci |
+| :---: | :---: | :---: |
+| <img src="docs/media/fr/04-countdown.png" width="280"> | <img src="docs/media/fr/07-copies.png" width="280"> | <img src="docs/media/fr/08-thanks.png" width="280"> |
 
 </details>
 
-## 🧰 Matériel
+## 📦 Installer
 
-| Élément | Pris en charge aujourd'hui |
-| --- | --- |
-| Caméra | Webcams USB (Windows, macOS, Linux) |
-| Imprimante | Toute imprimante installée sur le système ; pensé pour les imprimantes photo 10×15 à sublimation |
-| Écran | Tactile recommandé ; souris et clavier acceptés |
-| Ordinateur | Un mini-PC modeste suffit (type Intel Core i5, 8 Go de mémoire) |
+1. Téléchargez le dernier **`boothsoft-windows-x86_64.zip`** dans les
+   [versions publiées](https://github.com/Ryvexam/BoothSoft/releases/latest).
+2. Décompressez-le où vous voulez (par exemple `C:\BoothSoft`) et lancez
+   **`boothsoft-guard.exe`** : il ouvre BoothSoft en plein écran et le relance après un
+   plantage ou un gel.
+3. Touchez **5 fois le coin haut gauche** pour ouvrir la maintenance, choisissez un code
+   à 6 chiffres, puis réglez l'appareil photo, l'imprimante et votre premier événement.
 
-Appareils **Canon EOS** en USB (testé avec l'EOS 2000D) : live, photos en pleine
-résolution, luminosité, appareil maintenu éveillé. BoothSoft charge le kit de Canon au
-lancement ; ses deux bibliothèques appartiennent à Canon et ne sont pas livrées — voir
-[`docs/CANON.md`](docs/CANON.md).
+Ensuite, **Maintenance › Mettre à jour** télécharge la version signée suivante,
+l'installe et redémarre. L'icône, les thèmes livrés et le programme arrivent ensemble à
+chaque mise à jour.
 
-## 🏁 Démarrage rapide
+Installer une borne Windows dédiée et verrouillée : [`docs/KIOSK_WINDOWS.md`](docs/KIOSK_WINDOWS.md).
 
-Il faut [Rust](https://rustup.rs) (version stable).
+## 🛠️ Compiler depuis les sources
+
+Il faut [Rust](https://rustup.rs) (stable).
 
 ```sh
-git clone <adresse-du-dépôt> boothsoft
-cd boothsoft
+git clone https://github.com/Ryvexam/BoothSoft.git
+cd BoothSoft
 
-# Essayer tout de suite : sans caméra, dans une fenêtre
+# Essayer tout de suite : sans caméra, en fenêtre
 cargo run --release -- --demo --windowed
 
-# Avec la caméra simulée (deux invités de dessin animé)
+# Avec la caméra simulée (deux invités dessinés)
 BOOTHSOFT_SYNTHETIC_CAMERA=guests cargo run --release -- --windowed
 
-# En conditions réelles : plein écran, webcam, sous le gardien
+# Pour de vrai : plein écran, webcam, sous le gardien
 cargo build --release && target/release/boothsoft-guard
 ```
 
 <details>
 <summary><b>Dépendances de compilation sous Linux</b></summary>
 
-Installez les paquets de développement pour V4L2, X11 ou Wayland, et OpenGL. Sous Debian / Ubuntu :
-
 ```sh
-sudo apt install build-essential pkg-config nasm cmake \
-  libv4l-dev libx11-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev
+sudo apt install build-essential pkg-config nasm cmake libasound2-dev libudev-dev \
+  libv4l-dev libclang-dev libx11-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev
 ```
 
 La liste exacte dépend de la distribution ; l'erreur de compilation nomme la bibliothèque manquante.
@@ -174,33 +167,59 @@ La liste exacte dépend de la distribution ; l'erreur de compilation nomme la bi
 
 | Option | Effet |
 | --- | --- |
-| `--demo` | Aucune caméra : une image de démonstration sert de photo |
-| `--windowed` | Fenêtre au lieu du plein écran |
-| `--theme NOM` | Force un thème installé |
-
-### Ouvrir la maintenance
-
-Touchez **5 fois rapidement le coin supérieur gauche du live** (ou `Ctrl+Maj+D`).
-Au premier accès, vous choisissez un code à 6 chiffres. Vous y réglez le planning des
-événements, l'imprimante, le nombre de tirages, la caméra, le thème et le démarrage.
-
-La **mise à jour** tient en un bouton dans la vue d'ensemble de la maintenance : la borne
-télécharge la nouvelle version signée, l'installe et redémarre ([`docs/specs/UPDATES.md`](docs/specs/UPDATES.md)).
-Installer une borne Windows en mode kiosque : [`docs/KIOSK_WINDOWS.md`](docs/KIOSK_WINDOWS.md).
+| `--demo` | Sans caméra : une image de démonstration sert de photo |
+| `--windowed` | Une fenêtre au lieu du plein écran |
+| `--theme NOM` | Forcer un thème installé (`default`, `noel` ou le vôtre) |
 
 ## 🎨 Thèmes
 
-Un thème est un dossier : un `config.toml` (nom, six couleurs, textes) et des images
-PNG (logo, écran d'accueil, cadre). BoothSoft livre un thème, **Party**
-([`themes/default`](themes/default)). Pour créer le vôtre, copiez ce dossier,
-modifiez-le, puis importez-le en ZIP depuis la maintenance — ou déposez-le dans le
-dossier de données de l'application (`BoothSoft/themes/`). Votre marque reste chez vous.
+Un thème est un simple dossier : un `config.toml` (nom, six couleurs, textes dans
+chaque langue) et quelques PNG (logo, illustration d'accueil, cadres paysage et
+portrait). Deux thèmes sont livrés :
 
-Le format est décrit dans [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+| **Party** (`themes/default`) | **Noël** (`themes/noel`, par défaut sur une installation neuve) |
+| :---: | :---: |
+| <img src="docs/media/fr/01-welcome.png" width="420"> | <img src="docs/media/themes/noel-welcome.png" width="420"> |
 
-## 🗂️ Où vont les photos
+Pour faire le vôtre, copiez un dossier et importez-le en ZIP depuis la maintenance, ou
+déposez-le dans le dossier de données (`BoothSoft/themes/`). Votre marque n'a jamais
+besoin d'être dans ce dépôt. Format : [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-Tout reste sur l'ordinateur, dans le dossier de données de l'utilisateur :
+## 🧱 Architecture
+
+```mermaid
+flowchart LR
+    CAM["Fil caméra<br/>webcam · Canon EOS"] -->|images| UI["Fil d'interface<br/>egui + shader OpenGL"]
+    UI -->|photo| PH["Fil photo<br/>filtre · cadre · JPEG"]
+    PH -->|tirage| PR["Fil d'impression<br/>file du système"]
+    PH -->|fichiers| DISK[("sessions/<br/>un dossier par événement")]
+    DISK -.->|copie| USB[("Clé USB")]
+    DISK -.->|à la main, en option| WEB["Votre site"]
+```
+
+- Rien de lent sur le fil d'interface : décodage, encodage, disque et impression sont sur des fils de travail.
+- Un écran statique ne se redessine jamais ; l'image de la caméra va directement dans une texture OpenGL.
+- Les frontières entre composants et les invariants sont vérifiés en CI avec [AEL](https://ael.sh) (`.ael/`).
+
+Détails : [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
+[`docs/GUEST_UI.md`](docs/GUEST_UI.md) (règles de rendu et toutes les mesures).
+
+<details>
+<summary><b>Performances</b> (pire cas : Linux 2 cœurs, sans puce graphique)</summary>
+
+| Situation | CPU (un cœur = 100 %) | Mémoire |
+| --- | --- | --- |
+| Au repos, tout écran | **0 %** | ~140 Mo |
+| Veille avec détection de présence | ~1 % | ~140 Mo |
+| Live 30 images/s, scène fixe | ~19 % | ~140 Mo |
+| Live 30 images/s, scène qui bouge | ~48 % | ~140 Mo |
+
+Avec une puce graphique, le rendu quitte le CPU. Pas encore mesuré sur une vraie borne.
+
+</details>
+
+<details>
+<summary><b>Où vont les photos</b></summary>
 
 ```
 BoothSoft/
@@ -211,74 +230,57 @@ BoothSoft/
             └── photo-01-cadre.jpg        la version imprimée, avec le cadre
 ```
 
-## 🧭 État du projet et feuille de route
+</details>
 
-BoothSoft est jeune (version 0.20). Avant de compter dessus pour un vrai événement :
+## 🧭 Feuille de route
 
 > [!WARNING]
-> **Windows** est la cible principale, mais le développement et les mesures se font sur
-> macOS et Linux. La version Windows doit encore être validée sur du matériel de borne.
+> **Windows** est la cible principale, mais le développement et les mesures se font
+> sous macOS et Linux. La validation sur une vraie borne est en cours.
 
-- [x] Live, filtres en direct, modes photo et rafale
-- [x] Impression avec exemplaires et quota par événement
-- [x] Planning d'événements, photos rangées par événement
-- [x] Veille, réveil à l'approche, lancement au démarrage
-- [x] Maintenance tactile aux couleurs du thème
-- [x] Gardien : relance BoothSoft après un plantage ou un gel, mode sans échec, redémarrage nocturne
-- [x] Journal quotidien pour comprendre une panne après coup
-- [ ] Auto-réparation : reconnexion de la caméra, file d'impression gérée seule
-- [ ] Un cadre par événement, avec une fabrique de cadres intégrée
-- [ ] Éditeur de thèmes intégré et clavier tactile
-- [x] Tirages en portrait avec leur propre cadre
-- [x] Livre d'or vidéo (en option) : un message de 30 s avec le son pour les hôtes
-- [x] Langues : anglais (par défaut) et français, selon la langue de l'ordinateur
+- [x] Live, filtres, une photo et rafale, choix des tirages
+- [x] Calendrier des événements, dossiers, quotas et cadres par événement, synchronisation avec le site
+- [x] Gardien, mode sans échec, mises à jour signées en un bouton avec retour arrière
+- [x] Canon EOS en USB, imprimante auto-gérée, copie sur clé USB
+- [x] Livre d'or vidéo, français et anglais
+- [x] Tri et suppression des photos depuis la maintenance
+- [ ] Éditeur de thème et fabrication de cadres intégrés
 - [ ] Autres langues : espagnol, chinois
-- [ ] Suivi automatique de la file d'impression (aujourd'hui un tirage envoyé reste « à vérifier » jusqu'à confirmation en maintenance)
-- [x] Appareils Canon EOS en USB ([`docs/CANON.md`](docs/CANON.md)) ; autres marques par le
-      point d'extension des caméras ([`docs/EXTENSIONS.md`](docs/EXTENSIONS.md))
 
-La liste complète et classée est dans la [feuille de route](docs/ROADMAP.md).
-
-## 📚 Documentation
-
-| Document | Contenu |
-| --- | --- |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Fils d'exécution, écrans, formats de données, chaîne photo → tirage |
-| [`docs/GUEST_UI.md`](docs/GUEST_UI.md) | Parcours invité, règles de rendu, toutes les mesures |
-| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Chantiers à venir, classés |
-| [`docs/specs/`](docs/specs) | Spécifications détaillées des prochains chantiers |
-| [`docs/EXTENSIONS.md`](docs/EXTENSIONS.md) | Ajouter une caméra ou un thème privés sans modifier ce dépôt |
-| [`AGENTS.md`](AGENTS.md) | Règles du projet, pour les contributeurs humains et les agents de code |
+La liste complète et priorisée : [`docs/ROADMAP.md`](docs/ROADMAP.md) ·
+ce qui a changé : [`CHANGELOG.md`](CHANGELOG.md).
 
 ## 🤝 Contribuer
 
-Les contributions sont les bienvenues — lisez d'abord [`CONTRIBUTING.md`](CONTRIBUTING.md).
-En deux mots : tout en Rust, 0 % de processeur au repos, rien de lent sur le fil
-d'interface, et chaque changement visible est mesuré.
+Les contributions sont bienvenues : lisez [`CONTRIBUTING.md`](CONTRIBUTING.md) et le
+[code de conduite](CODE_OF_CONDUCT.md). Les règles de la maison, en bref : tout en
+Rust, 0 % de CPU au repos, rien de lent sur le fil d'interface, chaque texte visible dans
+chaque langue, et chaque changement visible accompagné d'une mesure.
+[`AGENTS.md`](AGENTS.md) donne toutes les règles, pour les humains comme pour les agents.
 
-Un problème de sécurité ? Voir [`SECURITY.md`](SECURITY.md).
+Une faille de sécurité ? Suivez [`SECURITY.md`](SECURITY.md).
 
 ## 📄 Licence
 
-BoothSoft est distribué sous licence [Common Public Attribution License 1.0](LICENSE)
+BoothSoft est publié sous la [Common Public Attribution License 1.0](LICENSE)
 (CPAL-1.0, approuvée par l'OSI). Vous pouvez l'utiliser, le modifier, le vendre et le
 redistribuer, à deux conditions :
 
-- **Crédit visible.** Toute copie, tout fork ou tout produit construit sur BoothSoft
-  affiche « BoothSoft, créé par Dôm'Booth — dombooth.com » à l'écran à chaque
-  lancement, comme l'original (annexe B de [`LICENSE`](LICENSE)).
+- **Crédit visible.** Toute copie, tout fork ou produit construit sur BoothSoft affiche
+  à l'écran, à chaque lancement, « BoothSoft, créé par Dôm'Booth — dombooth.com »
+  (annexe B de la [`LICENSE`](LICENSE)).
 - **Partage des modifications.** Les fichiers de BoothSoft modifiés que vous distribuez,
-  ou que vous faites tourner pour d'autres, restent sous CPAL-1.0 avec leur source
-  disponible. Votre code séparé (module caméra, thème de marque) peut rester privé.
+  ou faites tourner pour d'autres, restent sous CPAL-1.0 avec leurs sources. Votre propre
+  code à part (un module caméra, un thème de marque) peut rester privé.
 
-Les polices embarquées (Fraunces, DM Sans) sont sous licence SIL Open Font License ;
-voir [`NOTICE`](NOTICE).
+Les polices intégrées (Fraunces, DM Sans) sont sous licence SIL Open Font ; voir [`NOTICE`](NOTICE).
 
-## 💚 Crédits
+## 💚 Remerciements
 
 Créé par [Dôm'Booth](https://dombooth.com). Construit avec
 [egui](https://github.com/emilk/egui), [nokhwa](https://github.com/l1npengtul/nokhwa),
 [mozjpeg](https://github.com/mozilla/mozjpeg) et
 [fast_image_resize](https://github.com/Cykooz/fast_image_resize).
+Icône et illustrations du thème de Noël générées avec la CLI Codex.
 
-<div align="center"><sub>Si BoothSoft fait tourner vos événements, une ⭐ aide les autres à le trouver.</sub></div>
+<div align="center"><sub>Si BoothSoft anime vos événements, une ⭐ aide les autres à le trouver.</sub></div>

@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-20
+
+### Added
+- Application icon (a golden shutter around a print, on plum), generated with the Codex CLI (`assets/icon/`, `scripts/icon/make_icon.py`). It is compiled into the Windows executables (Explorer, taskbar, shortcuts, through `build.rs`), used as the window icon, and packaged in the macOS app: every update brings it along.
+
+### Changed
+- README (English and French) rewritten: icon, install from the signed releases, features for guests and operators, both bundled themes, architecture diagram, up-to-date screenshots (calendar planning). `scripts/media/capture.py` shoots the Party theme and a few sample events.
+
 ## [0.31.0] - 2026-12-20
 
 ### Added

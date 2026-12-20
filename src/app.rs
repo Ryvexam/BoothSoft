@@ -141,6 +141,7 @@ pub fn run(extensions: Extensions) -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("BoothSoft — Photo kiosk")
+            .with_icon(std::sync::Arc::new(window_icon()))
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([900.0, 650.0])
             .with_fullscreen(storage.settings.fullscreen)
@@ -155,3 +156,15 @@ pub fn run(extensions: Extensions) -> eframe::Result {
     }))
 }
 
+/// The application icon, compiled into the executable (`assets/icon/`, made by
+/// `scripts/icon/make_icon.py`): an update brings the new icon with the new binary.
+fn window_icon() -> egui::IconData {
+    const PNG: &[u8] = include_bytes!("../assets/icon/boothsoft-256.png");
+    match image::load_from_memory_with_format(PNG, image::ImageFormat::Png) {
+        Ok(image) => {
+            let rgba = image.to_rgba8();
+            egui::IconData { width: rgba.width(), height: rgba.height(), rgba: rgba.into_raw() }
+        }
+        Err(_) => egui::IconData::default(),
+    }
+}

@@ -4,7 +4,7 @@
 """Re-shoot the README screenshots (docs/media/<lang>/) on Xvfb :99, 1280x800.
 usage: capture.py BINARY LANG    (LANG = en | fr; Xvfb :99 must be running)
 Simulated camera ("guests"), Party theme, fixed settings: same pictures every time."""
-import json, os, shutil, subprocess, sys, tempfile
+import datetime, json, os, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 binary, lang = os.path.abspath(sys.argv[1]), sys.argv[2]
@@ -15,6 +15,14 @@ SHUTTER, PRINT, DONE = [640, 688], [1100, 736], [845, 736]
 TAPS = [{"name": "tap", "click": [50, 50], "dwell": 0.15} for _ in range(5)]
 PIN = [[542, 384], [640, 384], [738, 384], [542, 482], [640, 482], [738, 482]]
 CODE = [{"name": "pin", "click": c, "dwell": 0.15} for c in PIN] + [{"name": "ok", "click": [738, 678], "dwell": 0.8}]
+# A few fictional events around today, so the planning calendar is not empty.
+_day = lambda offset: (datetime.date.today() + datetime.timedelta(days=offset)).isoformat()
+EVENTS = [
+    {"name": "Léa & Hugo", "date": _day(0), "start": "14:00", "end": "02:00"},
+    {"name": "Anniversaire Chloé" if lang == 'fr' else "Chloé's birthday", "date": _day(3), "start": "15:00", "end": "20:00"},
+    {"name": "Gala Nova", "date": _day(9), "start": "19:00", "end": "01:00", "end_date": _day(10)},
+    {"name": "Brunch Martin", "date": _day(-6), "start": "11:00", "end": "15:00"},
+]
 RUNS = {
     # name: (settings overrides, steps, {step index: output file})
     'flow': ({}, [
@@ -38,13 +46,13 @@ RUNS = {
     'welcome': ({"sleep_minutes": 1, "wake_on_motion": False}, [
         {"name": "sleep", "dwell": 63, "shot": True},
     ], {0: '01-welcome'}),
-    'admin': ({}, [{"name": "live", "dwell": 4}] + TAPS + [{"name": "pin", "dwell": 1}] + CODE + CODE + [
+    'admin': ({"events": EVENTS}, [{"name": "live", "dwell": 4}] + TAPS + [{"name": "pin", "dwell": 1}] + CODE + CODE + [
         {"name": "overview", "click": [140, 122], "dwell": 1.2, "shot": True},
         {"name": "events", "click": [140, 172], "dwell": 1.2, "shot": True},
     ], {}),
 }
 base = {"defaults_version": 3, "event_name": "Léa & Hugo", "print_enabled": True, "guestbook_enabled": True,
-        "language": lang, "burst_enabled": True}
+        "language": lang, "burst_enabled": True, "theme_id": "default"}
 for name, (overrides, steps, outputs) in RUNS.items():
     data = tempfile.mkdtemp(prefix='bs-media-')
     os.makedirs(os.path.join(data, 'BoothSoft'))
