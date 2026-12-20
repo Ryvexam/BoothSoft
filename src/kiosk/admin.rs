@@ -271,17 +271,6 @@ fn date_stepper(ui: &mut egui::Ui, pal: &Pal, value: &mut String) {
     }
 }
 
-/// − HH:MM + by 30 minutes, wrapping around midnight.
-fn time_stepper(ui: &mut egui::Ui, pal: &Pal, value: &mut String, default_hour: u32) {
-    let parsed = chrono::NaiveTime::parse_from_str(value, "%H:%M")
-        .unwrap_or_else(|_| chrono::NaiveTime::from_hms_opt(default_hour, 0, 0).expect("hour"));
-    let mut minutes = i64::from(chrono::Timelike::num_seconds_from_midnight(&parsed) / 60);
-    if stepper_wide(ui, pal, &mut minutes, 64.0, |m| format!("{:02}:{:02}", m.rem_euclid(1440) / 60, m.rem_euclid(1440) % 60)) {
-        let m = minutes.rem_euclid(1440);
-        *value = format!("{:02}:{:02}", m / 60, m % 60);
-    }
-}
-
 /// Unbounded stepper (dates, times) with a configurable value width.
 fn stepper_wide(ui: &mut egui::Ui, pal: &Pal, value: &mut i64, width: f32, show: impl Fn(i64) -> String) -> bool {
     let before = *value;
@@ -1192,8 +1181,8 @@ impl Kiosk {
                 ui.label(strong(tr!(fr: format!("En ce moment : {}", current.name), en: format!("Right now: {}", current.name)), 18.0, pal.ink));
             });
             let detail = match current.until {
-                Some(until) => tr!(fr: format!("Créneau en cours jusqu'à {}. Photos rangées dans « {} ».", until.format("%H:%M"), current.folder), en: format!("Slot running until {}. Photos saved in “{}”.", until.format("%H:%M"), current.folder)),
-                None => tr!(fr: format!("Aucun créneau en cours : événement par défaut. Photos rangées dans « {} ».", current.folder), en: format!("No slot running: default event. Photos saved in “{}”.", current.folder)),
+                Some(until) => tr!(fr: format!("En cours jusqu’au {}. Photos rangées dans « {} ».", until.format("%d/%m %H:%M"), current.folder), en: format!("Running until {}. Photos saved in “{}”.", until.format("%d/%m %H:%M"), current.folder)),
+                None => tr!(fr: format!("Aucun événement aujourd’hui : événement par défaut. Photos rangées dans « {} ».", current.folder), en: format!("No event today: default event. Photos saved in “{}”.", current.folder)),
             };
             ui.label(text(detail, 14.0, pal.muted));
             if !self.storage.settings.active_event.is_empty() {
@@ -1237,7 +1226,7 @@ impl Kiosk {
         self.poll_frames_download();
         let downloading = self.frames_downloading();
         let ready = self.upload_ready();
-        card(ui, pal, tr!(fr: "Planning", en: "Schedule"), tr!(fr: "Touchez un jour pour voir et modifier ses événements. Chacun a ses horaires, son dossier de photos et son quota de tirages.", en: "Tap a day to see and edit its events. Each has its own hours, photo folder and print quota."), |ui| {
+        card(ui, pal, tr!(fr: "Planning", en: "Schedule"), tr!(fr: "Touchez un jour pour voir et modifier ses événements. Un événement est utilisé toute sa journée, jusqu’à 6 h le lendemain matin : la borne allumée ce jour-là imprime pour lui.", en: "Tap a day to see and edit its events. An event is used all day, until 6 am the next morning: a booth switched on that day prints for it."), |ui| {
             let count = self.storage.settings.events.len();
             if let Some(day) = calendar(ui, pal, &self.storage.settings.events, &active, now, &mut month, selected) {
                 selected = day;
@@ -1273,8 +1262,12 @@ impl Kiosk {
                     let has = |portrait: bool| crate::gallery_upload::event_frame_file(&root, &reference, portrait).is_some_and(|p| p.is_file());
                     let frames = match (has(false), has(true)) {
                         (false, false) => tr!(fr: format!("{reference} · pas encore de cadre (synchronisez)"), en: format!("{reference} · no frame yet (sync)")),
-                        (l, p) => tr!(fr: format!("{reference} · cadre paysage {} · portrait {}", if l { "✓" } else { "—" }, if p { "✓" } else { "—" }),
-                                      en: format!("{reference} · landscape frame {} · portrait {}", if l { "✓" } else { "—" }, if p { "✓" } else { "—" })),
+                        // Words, not ✓: the interface font has no check mark (it showed as an empty box).
+                        (l, p) => {
+                            let yes = |b: bool| if b { tr!(fr: "oui", en: "yes") } else { tr!(fr: "non", en: "no") };
+                            tr!(fr: format!("{reference} · cadre paysage : {} · portrait : {}", yes(l), yes(p)),
+                                en: format!("{reference} · landscape frame: {} · portrait: {}", yes(l), yes(p)))
+                        }
                     };
                     let event_name = event.name.clone();
                     let sold = match (event.prints, event.guestbook) {
@@ -1293,11 +1286,6 @@ impl Kiosk {
                         if btn_enabled(ui, pal, ready && !busy, label, Btn::Secondary) { download = Some(reference.clone()); }
                     });
                 }
-                row(ui, pal, tr!(fr: "Horaires", en: "Hours"), if event.end_time() <= event.start_time() { tr!(fr: "Se termine le lendemain.", en: "Ends the next day.") } else { "" }, |ui| {
-                    time_stepper(ui, pal, &mut event.end, 2);
-                    ui.label(text("→", 18.0, pal.muted));
-                    time_stepper(ui, pal, &mut event.start, 14);
-                });
             }
             if count == 0 {
                 ui.label(text(tr!(fr: "Aucun événement planifié : toutes les photos vont dans l'événement par défaut.", en: "No event planned: every photo goes to the default event."), 14.0, pal.muted));
@@ -1326,7 +1314,7 @@ impl Kiosk {
             self.storage.settings.active_event = folder;
         }
 
-        card(ui, pal, tr!(fr: "Événement par défaut", en: "Default event"), tr!(fr: "Utilisé en dehors des créneaux du planning.", en: "Used outside the scheduled slots."), |ui| {
+        card(ui, pal, tr!(fr: "Événement par défaut", en: "Default event"), tr!(fr: "Utilisé les jours sans événement au planning.", en: "Used on days with no planned event."), |ui| {
             row(ui, pal, tr!(fr: "Nom", en: "Name"), tr!(fr: "Affiché sur l'écran de veille.", en: "Shown on the sleep screen."), |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.storage.settings.event_name)
                     .font(ui::body(17.0)).desired_width(300.0).margin(Vec2::new(12.0, 10.0)).hint_text(tr!(fr: "Mariage Léa & Hugo", en: "Léa & Hugo's wedding")));
@@ -1509,7 +1497,7 @@ impl Kiosk {
                             Err(error) => tr!(fr: format!("Annulation impossible : {error}"), en: format!("Cannot cancel: {error}")),
                         };
                     }
-                    if btn(ui, pal, tr!(fr: "Imprimée ✓", en: "Printed ✓"), Btn::Primary).clicked() {
+                    if btn(ui, pal, tr!(fr: "Imprimée", en: "Printed"), Btn::Primary).clicked() {
                         let jobs_path = self.storage.root.join("print-jobs.json");
                         let ledger_path = self.storage.root.join("print-ledger.json");
                         self.status = match self.print_jobs.confirm(&mut self.print_ledger, &id, &jobs_path, &ledger_path) {

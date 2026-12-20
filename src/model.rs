@@ -241,11 +241,13 @@ impl EventSlot {
     pub fn start_time(&self) -> NaiveTime { parse_time(&self.start, 14) }
     pub fn end_time(&self) -> NaiveTime { parse_time(&self.end, 2) }
 
-    /// Local start and end instants (end on the next day when it wraps midnight).
+    /// When the event is in use: its whole days, from midnight on `date` to 06:00 the morning
+    /// after its last day (a party goes on past midnight). No hours to set: once the booth is
+    /// on during an event's day, that event is used and it prints. `start` and `end` are still
+    /// stored (they come from the website) but no longer decide anything.
     pub fn window(&self) -> (NaiveDateTime, NaiveDateTime) {
-        let start = self.date().and_time(self.start_time());
-        let mut end = self.last_day().and_time(self.end_time());
-        if end <= start { end += chrono::Duration::days(1); }
+        let start = self.date().and_time(NaiveTime::MIN);
+        let end = (self.last_day() + chrono::Duration::days(1)).and_time(NaiveTime::from_hms_opt(EVENT_NIGHT_END_HOUR, 0, 0).expect("valid hour"));
         (start, end)
     }
 
@@ -259,6 +261,9 @@ impl EventSlot {
         format!("{}-{}", self.date().format("%Y-%m-%d"), slug(&self.name))
     }
 }
+
+/// An event stays in use until this hour the morning after its last day.
+pub const EVENT_NIGHT_END_HOUR: u32 = 6;
 
 fn parse_time(value: &str, default_hour: u32) -> NaiveTime {
     NaiveTime::parse_from_str(value, "%H:%M")
@@ -479,14 +484,16 @@ mod theme_setting_tests {
     use super::Settings;
 
     #[test]
-    fn events_cover_their_hours_even_past_midnight() {
+    fn events_cover_their_whole_day_and_the_night_after() {
         use chrono::NaiveDate;
         let slot = super::EventSlot { name: "Mariage Léa & Hugo".into(), date: "2026-11-14".into(), start: "18:00".into(), end: "03:00".into(), ..Default::default() };
         let at = |d: u32, h: u32| NaiveDate::from_ymd_opt(2026, 11, d).unwrap().and_hms_opt(h, 0, 0).unwrap();
-        assert!(!slot.contains(at(14, 17)));
-        assert!(slot.contains(at(14, 18)));
-        assert!(slot.contains(at(15, 2)));
-        assert!(!slot.contains(at(15, 3)));
+        // The hours typed do not matter: the whole day, then the night until 06:00.
+        assert!(!slot.contains(at(13, 23)));
+        assert!(slot.contains(at(14, 0)));
+        assert!(slot.contains(at(14, 9)));
+        assert!(slot.contains(at(15, 5)));
+        assert!(!slot.contains(at(15, 6)));
         assert_eq!(slot.folder(), "2026-11-14-mariage-lea-hugo");
         let settings = Settings { events: vec![slot], ..Settings::default() };
         assert_eq!(settings.current_event(at(14, 20)).name, "Mariage Léa & Hugo");
@@ -552,8 +559,8 @@ mod theme_setting_tests {
         assert_eq!(merge_site_events(&mut events, &site, now).quotas[0].previous, Some(600));
         let noel = events.iter().find(|e| e.reference == "DB-2M5ANC").unwrap();
         let (start, end) = noel.window();
-        assert_eq!(start.to_string(), "2026-12-24 10:00:00");
-        assert_eq!(end.to_string(), "2026-12-26 12:00:00");
+        assert_eq!(start.to_string(), "2026-12-24 00:00:00");
+        assert_eq!(end.to_string(), "2026-12-27 06:00:00");
         assert!(events.iter().any(|e| e.name == "Local"));
         // Hours set on the booth survive a new sync; a renamed booking is updated.
         events.iter_mut().find(|e| e.reference == "DB-2M5ANC").unwrap().start = "16:00".into();

@@ -30,13 +30,14 @@ up (`wake_on_motion`, default on); a tap wakes it too.
 ## Events, burst mode, start-up
 
 * **Events** (Maintenance → Événements): a planning of named events with a date
-  and hours, shown as a month calendar (weeks from Monday, ‹ › to change month,
+  (and an end date for a rental over several days), shown as a month calendar (weeks from Monday, ‹ › to change month,
   « Aujourd'hui »). Each day cell lists its events by name, coloured by state
   (running, upcoming, over, chosen by hand); an event over several days appears
   on each of its days, a party ending past midnight only on its evening. Tapping
   a day opens its events below the grid for editing, and « Ajouter un événement
-  ce jour-là » adds one on that day. Events have a date
-  and hours (`end` ≤ `start` = runs past midnight). The event covering the
+  ce jour-là » adds one on that day. No hours to set (removed 20/12/2026): an
+  event is used for its whole days, from midnight until 06:00 the morning after
+  its last day, so a booth switched on that day prints for it. The event covering the
   current time is used automatically, otherwise the default event. Photos are
   stored per event: `sessions/<date>-<nom>/<séance>/photo-NN.jpg` with the
   printed version `photo-NN-cadre.jpg` next to it. The print quota and the

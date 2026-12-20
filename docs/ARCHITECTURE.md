@@ -136,8 +136,10 @@ structure) pour que les anciens fichiers restent lisibles.
 
 ### Événement en cours
 
-`Settings::current_event(maintenant)` renvoie le créneau du planning qui contient
-l'heure courante (fin ≤ début = se termine le lendemain), sinon l'événement par défaut.
+`Settings::current_event(maintenant)` renvoie l'événement du planning dont c'est le jour
+(de minuit le jour de `date` jusqu'à 6 h le lendemain de son dernier jour,
+`EventSlot::window`), sinon l'événement par défaut. Pas d'horaires : `start` et `end`
+restent enregistrés (ils viennent du site) mais ne décident plus rien.
 Le dossier, le quota de tirages et la limite de séances en dépendent.
 
 ## 7. Thèmes

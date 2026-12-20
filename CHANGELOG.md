@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-20
+
+### Changed
+- Events no longer have hours: an event is used for its whole days, from midnight until 06:00 the morning after its last day. A booth switched on during an event's day uses that event and prints for it. The « Horaires » setting is gone from the planning; the hours sent by the website are still stored but decide nothing.
+
+### Fixed
+- Maintenance showed empty boxes instead of check marks after « paysage » and « portrait » (frames of a website event, and the message after « Mettre à jour »): the font has no ✓. They now read « oui » / « non ».
 ## [0.28.1] - 2026-12-20
 
 ### Fixed

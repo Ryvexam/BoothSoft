@@ -395,13 +395,14 @@ impl Kiosk {
                 Ok(fetched) => {
                     self.frame_path_loaded.clear();
                     crate::log::info(format!("Website frames for {}: {} file(s) updated, landscape {}, portrait {}", fetched.booking.reference, fetched.changed, fetched.present.0, fetched.present.1));
-                    let has = |b: bool| if b { "✓" } else { "—" };
+                    // Words, not ✓: the interface font has no check mark (it showed as an empty box).
+                    let has = |b: bool| if b { tr!(fr: "oui", en: "yes") } else { tr!(fr: "non", en: "no") };
                     if !fetched.present.0 && !fetched.present.1 {
                         tr!(fr: format!("Pas encore de cadre choisi sur le site pour {} ({}).", fetched.booking.client, day_label(&fetched.booking.start_date)),
                             en: format!("No frame chosen on the website yet for {} ({}).", fetched.booking.client, day_label(&fetched.booking.start_date)))
                     } else {
-                        tr!(fr: format!("Cadres de {} ({}) à jour : paysage {}, portrait {}. Utilisés pendant cet événement.", fetched.booking.reference, day_label(&fetched.booking.start_date), has(fetched.present.0), has(fetched.present.1)),
-                            en: format!("Frames of {} ({}) up to date: landscape {}, portrait {}. Used during this event.", fetched.booking.reference, day_label(&fetched.booking.start_date), has(fetched.present.0), has(fetched.present.1)))
+                        tr!(fr: format!("Cadres de {} ({}) à jour (paysage : {}, portrait : {}). Utilisés pendant cet événement.", fetched.booking.reference, day_label(&fetched.booking.start_date), has(fetched.present.0), has(fetched.present.1)),
+                            en: format!("Frames of {} ({}) up to date (landscape: {}, portrait: {}). Used during this event.", fetched.booking.reference, day_label(&fetched.booking.start_date), has(fetched.present.0), has(fetched.present.1)))
                     }
                 }
             };
