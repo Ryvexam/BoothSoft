@@ -11,6 +11,8 @@ use crate::model::{EventSlot, Settings};
 use eframe::egui::{Align, FontId, Layout, Margin, Sense, StrokeKind, UiBuilder};
 
 mod upload;
+mod photos;
+pub use photos::PhotoBrowser;
 mod update_ui;
 mod keyboard;
 pub use keyboard::TouchKeyboard;
@@ -666,6 +668,7 @@ impl Kiosk {
         self.admin_saved = None;
         self.gb_admin = GuestBookAdmin::default();
         self.upload = UploadAdmin::default();
+        self.photos = None;
         self.update = UpdateAdmin::default();
         self.keyboard.reset();
         self.event_sizes = None;
@@ -824,6 +827,7 @@ impl Kiosk {
         self.render_message_dialogs(ui.ctx(), full, &pal);
         self.render_disk_delete_dialog(ui.ctx(), full, &pal);
         self.render_frame_preview(ui.ctx(), full, &pal);
+        self.render_photo_browser(ui.ctx(), full, &pal);
         self.render_upload_dialog(ui.ctx(), full, &pal);
         // Microphone test and playback live only on their own page.
         if self.admin_section != AdminSection::GuestBook { self.gb_admin.test_mic = None; }
@@ -2380,6 +2384,7 @@ impl Kiosk {
         let mut delete = None;
         let mut export = None;
         let mut send = None;
+        let mut browse = None;
         let can_send = self.upload_ready() && self.upload.job_idle();
         // Finished export: result in the status line, list refreshed.
         if let Some(result) = self.event_export.as_ref().and_then(|job| job.3.try_recv().ok()) {
@@ -2390,7 +2395,7 @@ impl Kiosk {
             self.event_export = None;
         }
         card(ui, pal, tr!(fr: "Événements enregistrés", en: "Stored events"),
-             &tr!(fr: format!("Espace libre : {free}. Exportez les photos d'un événement avant de le supprimer."), en: format!("Free space: {free}. Export an event's photos before deleting it.")), |ui| {
+             &tr!(fr: format!("Espace libre : {free}. « Photos » pour voir les photos d'un événement et retirer celles à ne pas garder ni envoyer. Exportez avant de supprimer un événement."), en: format!("Free space: {free}. “Photos” to see an event's photos and remove the ones not to keep or send. Export before deleting an event.")), |ui| {
             let list = self.event_sizes.clone().unwrap_or_default();
             if list.is_empty() { ui.label(text(tr!(fr: "Aucun événement enregistré.", en: "No stored event."), 14.0, pal.muted)); }
             for (index, (folder, size)) in list.iter().enumerate() {
@@ -2402,6 +2407,7 @@ impl Kiosk {
                     if !is_current && exporting.is_none() && btn(ui, pal, tr!(fr: "Supprimer", en: "Delete"), Btn::Danger).clicked() { delete = Some(folder.clone()); }
                     if btn_enabled(ui, pal, exporting.is_none(), tr!(fr: "Exporter (ZIP)", en: "Export (ZIP)"), Btn::Secondary) { export = Some(folder.clone()); }
                     if can_send && btn(ui, pal, tr!(fr: "Envoyer en ligne", en: "Send online"), Btn::Secondary).clicked() { send = Some(folder.clone()); }
+                    if btn(ui, pal, tr!(fr: "Photos", en: "Photos"), Btn::Primary).clicked() { browse = Some(folder.clone()); }
                 });
                 if exporting.as_deref() == Some(folder.as_str()) {
                     if let Some((_, done, total, _)) = self.event_export.as_ref() {
@@ -2415,6 +2421,7 @@ impl Kiosk {
         if delete.is_some() { self.pending_disk_delete = delete; }
         if let Some(folder) = export { self.start_event_export(ui.ctx(), folder); }
         if let Some(folder) = send { self.start_gallery_upload(ui.ctx(), folder); }
+        if let Some(folder) = browse { self.open_photo_browser(ui.ctx(), folder); }
     }
 
     /// Asks where to save, then zips the event on a worker thread (progress on the page).

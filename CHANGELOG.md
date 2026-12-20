@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-20
+
+### Added
+- Maintenance › Données & export › « Photos » on each stored event: browse its photos (12 per page, newest first), enlarge one, and delete it. The original, the print and its line in the session are erased, the USB backup copy too, so the photo is neither kept on the booth nor in the event's ZIP or online gallery later.
+
 ## [0.30.0] - 2026-12-20
 
 ### Added

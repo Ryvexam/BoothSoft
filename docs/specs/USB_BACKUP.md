@@ -38,3 +38,9 @@ La première clé avec assez de place est utilisée.
 
 Vérifié sous Linux (clé simulée : photo copiée au premier passage). À vérifier sur la
 borne Windows avec une vraie clé.
+
+## Photo supprimée en maintenance (0.31.0)
+
+Une photo supprimée depuis Données & export › « Photos » est aussi effacée de la clé
+branchée (`BoothSoft-backup/sessions/<événement>/<séance>/`, original et tirage), sur un
+fil à part, au mieux : une clé débranchée à ce moment garde sa copie.

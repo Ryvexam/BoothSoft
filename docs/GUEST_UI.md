@@ -156,6 +156,27 @@ in December. Same scenario before (list) and after (calendar).
 
 The grid is painted shapes and short labels: no texture, no repaint loop.
 
+### Maintenance: photos of a stored event (20/12/2026)
+
+Données & export › « Photos » on a stored event: its photos newest first, 12 per page
+(thumbnails of the print, decoded on `bs-photo-thumbs`), tap to enlarge, « Supprimer cette
+photo » then « Supprimer définitivement ». The original and the print are erased and the
+session manifest rewritten (`Storage::delete_shot`), the USB backup copy is removed, so the
+photo is in no export ZIP nor online gallery afterwards.
+
+Linux x86_64, Xvfb 1280×800 + llvmpipe, release build, 18 photos of 1800×1200.
+
+| Step | CPU (one core) | RSS / peak |
+| --- | --- | --- |
+| Données page open | 15.6 % | 138.4 MB |
+| Grid open, 12 thumbnails decoded (2.5 s) | 16.5 % | 145.4 MB / 159.6 MB |
+| One photo enlarged (2 s) | 6.7 % | 147.9 MB |
+| Deleted, grid reloaded (2.5 s) | 10.0 % | 145.4 MB / 162.1 MB |
+| Idle on the grid (4 s) | 0.0 % | 145.4 MB |
+
+The peak is the decoding of a page (full-size JPEGs, one at a time); only 12 small
+thumbnails stay in memory, whatever the number of photos.
+
 ## Without a GPU (software OpenGL)
 
 Every displayed frame is then rendered by the CPU, and the cost is dominated by

@@ -214,6 +214,8 @@ pub struct Kiosk {
     /// Maintenance: stored events and their size (computed when Data opens), event to delete.
     event_sizes: Option<Vec<(String, u64)>>,
     pending_disk_delete: Option<String>,
+    /// Maintenance › Données: photos of a stored event being browsed (`admin/photos.rs`).
+    photos: Option<admin::PhotoBrowser>,
     event_export: Option<EventExport>,
     /// Guest's choice on the live view: single photo (default), burst or guest book.
     guest_mode: GuestMode,
@@ -315,7 +317,7 @@ impl Kiosk {
             failed_pin_attempts: 0, pin_blocked_until: None,
             active_filter: PhotoFilter::Original, preview_filtered: None,
             frames: [None, None], frame_path_loaded: String::new(), frame_checked: Instant::now(), event_cache: std::cell::RefCell::new(None), guest_portrait: false,
-            art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, event_export: None, guest_mode: GuestMode::Photo, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), brightness_note: None, upload: admin::UploadAdmin::default(), update: admin::UpdateAdmin::default(), keyboard: admin::TouchKeyboard::default(), update_channel, update_confirmed: false, autostart: None,
+            art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, photos: None, event_export: None, guest_mode: GuestMode::Photo, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), brightness_note: None, upload: admin::UploadAdmin::default(), update: admin::UpdateAdmin::default(), keyboard: admin::TouchKeyboard::default(), update_channel, update_confirmed: false, autostart: None,
             admin_taps: (0, Instant::now()), notice: None, review_title: 0,
             live: None, live_checked: false, fullscreen_check: (Instant::now() + Duration::from_millis(800), 0, 0), numeral: ui::BigNumeral::default(), renderer: String::new(),
         }

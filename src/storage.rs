@@ -127,6 +127,31 @@ impl Storage {
         Ok(())
     }
 
+    /// Deletes one photo chosen in maintenance (original and print), so it is neither kept
+    /// nor in the event's ZIP or online gallery later. The manifest is saved first, like
+    /// `remove_last_shot`. Returns the deleted files' paths relative to `sessions/`, to
+    /// remove the USB backup copies too.
+    pub fn delete_shot(&mut self, session_id: &str, filename: &str) -> io::Result<Vec<PathBuf>> {
+        let Some(mut session) = self.sessions.iter().find(|s| s.id == session_id).cloned() else {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "Unknown session"));
+        };
+        let Some(index) = session.shots.iter().position(|shot| shot.filename == filename) else {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "Unknown photo"));
+        };
+        let shot = session.shots.remove(index);
+        self.persist_session(&session)?;
+        let files = [self.shot_path(&session, &shot), self.framed_path(&session, &shot)];
+        let base = self.root.join("sessions");
+        let mut removed = Vec::new();
+        for file in files {
+            if fs::remove_file(&file).is_ok() {
+                if let Ok(relative) = file.strip_prefix(&base) { removed.push(relative.to_path_buf()); }
+            }
+        }
+        if let Some(record) = self.sessions.iter_mut().find(|item| item.id == session.id) { *record = session; }
+        Ok(removed)
+    }
+
     pub fn shot_path(&self, session: &Session, shot: &Shot) -> PathBuf {
         self.session_dir(session).join(&shot.filename)
     }
@@ -334,6 +359,28 @@ mod tests {
         assert!(!valid_session(&malicious));
         malicious.shots[0].filename = "photo-01.jpg".into();
         assert!(valid_session(&malicious));
+    }
+
+    #[test]
+    fn a_photo_deleted_in_maintenance_is_gone_for_good() {
+        let root = std::env::temp_dir().join(format!("boothsoft-delete-shot-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let dir = root.join("sessions/2026-12-24-noel/s1");
+        fs::create_dir_all(&dir).unwrap();
+        for file in ["photo-01.jpg", "photo-01-cadre.jpg", "photo-02.jpg", "photo-02-cadre.jpg"] { fs::write(dir.join(file), b"jpeg").unwrap(); }
+        let shot = |name: &str| Shot { filename: name.into(), taken_at: String::new() };
+        let session = Session { id: "s1".into(), event_name: "Noël".into(), folder: "2026-12-24-noel".into(), started_at: String::new(), shots: vec![shot("photo-01.jpg"), shot("photo-02.jpg")] };
+        let mut storage = Storage { root: root.clone(), settings: Settings::default(), sessions: vec![session] };
+        let removed = storage.delete_shot("s1", "photo-01.jpg").unwrap();
+        assert_eq!(removed, [PathBuf::from("2026-12-24-noel/s1/photo-01.jpg"), PathBuf::from("2026-12-24-noel/s1/photo-01-cadre.jpg")]);
+        assert!(!dir.join("photo-01.jpg").exists() && !dir.join("photo-01-cadre.jpg").exists());
+        assert!(dir.join("photo-02.jpg").exists());
+        // The manifest on disk no longer lists it (and so neither does a restart).
+        let saved: Session = serde_json::from_slice(&fs::read(dir.join("session.json")).unwrap()).unwrap();
+        assert_eq!(saved.shots.len(), 1);
+        assert_eq!(storage.sessions[0].shots[0].filename, "photo-02.jpg");
+        assert!(storage.delete_shot("s1", "photo-01.jpg").is_err());
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
