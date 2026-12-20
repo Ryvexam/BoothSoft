@@ -85,17 +85,9 @@ pub fn decode_jpeg_at_least(jpeg: &[u8], min: MinSize) -> io::Result<RgbImage> {
         if width == 0 || height == 0 || width > 16_384 || height > 16_384 {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "Camera JPEG exceeds image limits"));
         }
-        // ceil(size * n / 8) is what the decoder produces for a reduction of n/8.
-        let scaled = |size: usize, eighths: usize| (size * eighths).div_ceil(8);
-        let eighths = [1usize, 2, 4, 8].into_iter()
-            .find(|n| match min {
-                MinSize::Cover(w, h) => scaled(width, *n) >= w as usize && scaled(height, *n) >= h as usize,
-                MinSize::LongEdge(edge) => scaled(width.max(height), *n) >= edge as usize,
-            })
-            .unwrap_or(8);
-        if scaled(width, eighths) as u64 * scaled(height, eighths) as u64 > MAX_PRINT_PIXELS {
+        let Some(eighths) = reduction_for(width, height, min, MAX_PRINT_PIXELS) else {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "Camera JPEG exceeds the pixel budget"));
-        }
+        };
         decompress.scale(eighths as u8);
         let mut started = decompress.rgb()?;
         let (width, height) = (started.width(), started.height());
@@ -105,6 +97,23 @@ pub fn decode_jpeg_at_least(jpeg: &[u8], min: MinSize) -> io::Result<RgbImage> {
         RgbImage::from_raw(width as u32, height as u32, pixels).ok_or_else(|| io::Error::other("Decoded size mismatch"))
     });
     result.unwrap_or_else(|_| Err(io::Error::new(io::ErrorKind::InvalidData, "Corrupt camera JPEG")))
+}
+
+/// The decoder reduction (in eighths: 1, 2, 4 or 8) for a `width` x `height` file:
+/// the smallest one that gives at least `min`, within `budget` pixels. When the
+/// sufficient one would exceed the budget (a large portrait print from a big
+/// landscape file), the largest reduction within the budget: the caller's cover
+/// resize then enlarges it slightly instead of the capture failing.
+fn reduction_for(width: usize, height: usize, min: MinSize, budget: u64) -> Option<usize> {
+    // ceil(size * n / 8) is what the decoder produces for a reduction of n/8.
+    let scaled = |size: usize, eighths: usize| (size * eighths).div_ceil(8);
+    let fits = |n: usize| scaled(width, n) as u64 * scaled(height, n) as u64 <= budget;
+    let enough = |n: usize| match min {
+        MinSize::Cover(w, h) => scaled(width, n) >= w as usize && scaled(height, n) >= h as usize,
+        MinSize::LongEdge(edge) => scaled(width.max(height), n) >= edge as usize,
+    };
+    let wanted = [1usize, 2, 4, 8].into_iter().find(|n| enough(*n)).unwrap_or(8);
+    [1usize, 2, 4, 8].into_iter().rfind(|n| *n <= wanted && fits(*n))
 }
 
 #[cfg(test)]
@@ -157,6 +166,20 @@ mod tests {
         assert!(decode_jpeg_at_least(b"not a jpeg", Cover(10, 10)).is_err());
         // A transfer cut short is refused (it would decode half grey).
         assert!(decode_jpeg_at_least(&jpeg[..jpeg.len() / 2], Cover(800, 600)).is_err());
+    }
+
+    #[test]
+    fn oversized_cover_falls_back_to_the_largest_reduction_within_budget() {
+        use MinSize::{Cover, LongEdge};
+        // 6720x4480 file, 2000x3000 portrait print: full size (30 MP) is over budget,
+        // half size (3360x2240) fits and is enlarged by the cover resize.
+        assert_eq!(reduction_for(6720, 4480, Cover(2000, 3000), MAX_PRINT_PIXELS), Some(4));
+        // Within budget: unchanged, the smallest sufficient reduction.
+        assert_eq!(reduction_for(6000, 4000, Cover(2000, 3000), MAX_PRINT_PIXELS), Some(8));
+        assert_eq!(reduction_for(6720, 4480, Cover(1600, 1100), MAX_PRINT_PIXELS), Some(2));
+        assert_eq!(reduction_for(6720, 4480, LongEdge(800), MAX_PRINT_PIXELS), Some(1));
+        // Even 1/8 over budget: refused.
+        assert_eq!(reduction_for(16_000, 16_000, Cover(1, 1), 1_000), None);
     }
 
     #[test]

@@ -5,6 +5,9 @@
 ### Changed
 - Prints: the photo always covers the whole sheet (centred crop) and stays put whatever the frame; the frame is laid over it and shows it through its transparent area. Until now the photo was cropped into the frame's window, so it moved and changed size from one frame to another, and the website's preview did the same. The live-view guide shows the whole print and the photo is decoded at print size. Guest book videos keep their own rule (video in the window, so a 16:9 video loses no guest). Back to the original rule (AGENTS.md § 11, `docs/specs/EVENT_FRAMES.md` P4); the window is still measured and shown in Maintenance › Format d'impression.
 
+### Fixed
+- A big camera file under a large portrait frame no longer fails the capture for exceeding the pixel budget: the decoder takes the largest reduction within the budget and the cover resize enlarges it slightly (`image_io::reduction_for`).
+
 ## [0.27.0] - 2026-12-20
 
 ### Changed
