@@ -17,7 +17,7 @@ LumaBooth / dslrBooth, mais beaucoup plus légère.
 | --- | --- |
 | **Thème** | L'habillage de la borne aux couleurs de l'entreprise qui l'exploite : couleurs, logo, accueil, textes. Il ne change pas d'un événement à l'autre. Il n'existe pas de thème « mariage ». |
 | **Événement** | Une prestation chez un client : nom, date, horaires, tirages prévus, et **son cadre**. |
-| **Cadre** | L'image posée sur la photo imprimée. Il appartient à l'événement : chaque événement a le sien. La photo est placée dans la **zone transparente du cadre** (détectée automatiquement, `compositor::detect_window`) ; un cadre transparent jusqu'aux bords donne une photo pleine page. Un cadre paysage (1800×1200) et un cadre portrait (1200×1800). |
+| **Cadre** | L'image posée sur la photo imprimée. Il appartient à l'événement : chaque événement a le sien. La photo **couvre tout le tirage** (recadrage centré) et ne bouge pas quel que soit le cadre ; le cadre se pose par-dessus et la laisse voir par sa zone transparente (détectée, `compositor::detect_window`, pour l'affichage en maintenance). Un cadre paysage (1800×1200) et un cadre portrait (1200×1800). |
 
 Le code actuel range encore le cadre par défaut dans le thème (ou un PNG importé en
 maintenance) : les cadres par événement arrivent avec `docs/specs/EVENT_FRAMES.md`.

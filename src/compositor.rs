@@ -82,8 +82,6 @@ pub struct Window { pub x: u32, pub y: u32, pub width: u32, pub height: u32 }
 
 impl Window {
     pub fn full(width: u32, height: u32) -> Self { Self { x: 0, y: 0, width, height } }
-    /// Width / height of the photo once printed.
-    pub fn ratio(&self) -> f32 { self.width as f32 / self.height.max(1) as f32 }
 }
 
 /// A print frame and its photo window, found once when the frame is loaded.
@@ -169,27 +167,40 @@ pub fn compose(photo: &RgbImage, frame: Option<&PrintFrame>) -> RgbImage {
 
 /// Take ownership of the captured RGB buffer: avoid a full-size clone when
 /// the camera output already matches the configured print-frame dimensions.
-/// The photo is cropped to the frame's window (cover) and placed there; the
-/// rest of the print is white paper under the frame.
+/// The photo always covers the whole print (centred cover crop) and never moves
+/// whatever the frame; the frame is laid over it, its opaque parts hiding the
+/// photo. The operator's website previews frames the same way.
 pub fn compose_owned(photo: RgbImage, frame: Option<&PrintFrame>) -> RgbImage {
     let Some(print) = frame else { return photo; };
     let frame = &print.rgba;
     let (width, height) = frame.dimensions();
     if width == 0 || height == 0 { return photo; }
+    let output = if photo.dimensions() == (width, height) { photo } else { cover(&photo, width, height) };
+    overlay(output, frame)
+}
+
+/// Guest book videos: the video is cropped to the frame's window and placed there, white
+/// paper elsewhere, frame on top, so a 16:9 video keeps all its guests inside a 3:2 print.
+/// Photos never use this (see [`compose_owned`]).
+pub fn compose_in_window(photo: RgbImage, print: &PrintFrame) -> RgbImage {
+    let frame = &print.rgba;
+    let (width, height) = frame.dimensions();
+    if width == 0 || height == 0 { return photo; }
     let window = print.window;
-    let mut output = if print.full_bleed() {
-        if photo.dimensions() == (width, height) { photo } else { cover(&photo, width, height) }
-    } else {
-        let placed = cover(&photo, window.width, window.height);
-        drop(photo);
-        let mut canvas = RgbImage::from_pixel(width, height, image::Rgb([255, 255, 255]));
-        let row = window.width as usize * 3;
-        for (y, src) in placed.as_raw().chunks_exact(row).enumerate() {
-            let start = ((window.y as usize + y) * width as usize + window.x as usize) * 3;
-            canvas.as_mut()[start..start + row].copy_from_slice(src);
-        }
-        canvas
-    };
+    if print.full_bleed() { return compose_owned(photo, Some(print)); }
+    let placed = cover(&photo, window.width, window.height);
+    drop(photo);
+    let mut canvas = RgbImage::from_pixel(width, height, image::Rgb([255, 255, 255]));
+    let row = window.width as usize * 3;
+    for (y, src) in placed.as_raw().chunks_exact(row).enumerate() {
+        let start = ((window.y as usize + y) * width as usize + window.x as usize) * 3;
+        canvas.as_mut()[start..start + row].copy_from_slice(src);
+    }
+    overlay(canvas, frame)
+}
+
+/// Draws the frame over the picture (alpha blending, integer arithmetic).
+fn overlay(mut output: RgbImage, frame: &RgbaImage) -> RgbImage {
     for (dst, src) in output.as_mut().chunks_exact_mut(3)
         .zip(frame.as_raw().chunks_exact(4))
     {
@@ -237,7 +248,7 @@ impl FrameRef {
     pub fn portrait(&self) -> bool { self.height > self.width }
     pub fn full_bleed(&self) -> bool { self.window == Window::full(self.width, self.height) }
 
-    /// The print: photo placed in the window, frame on top.
+    /// The print: photo over the whole sheet, frame on top.
     pub fn compose(&self, photo: RgbImage) -> io::Result<RgbImage> {
         let Some(path) = self.path.as_deref() else { return Ok(cover(&photo, self.width, self.height)); };
         let rgba = load_frame(path)?;
@@ -368,15 +379,25 @@ mod tests {
     }
 
     #[test]
-    fn photo_is_placed_in_the_window() {
+    fn photo_covers_the_whole_print_under_the_frame() {
+        // A photo whose left half is red and right half blue, under a windowed frame.
         let window = Window { x: 96, y: 300, width: 1008, height: 1200 };
         let frame = PrintFrame::new(windowed(1200, 1800, window, false));
-        let photo = RgbImage::from_pixel(6000 / 4, 4000 / 4, Rgb([10, 200, 30]));
-        let print = compose_owned(photo, Some(&frame));
+        let mut photo = RgbImage::from_pixel(1200, 1800, Rgb([200, 0, 0]));
+        for y in 0..1800 { for x in 600..1200 { photo.put_pixel(x, y, Rgb([0, 0, 200])); } }
+        let print = compose_owned(photo.clone(), Some(&frame));
         assert_eq!(print.dimensions(), (1200, 1800));
-        assert_eq!(print.get_pixel(600, 900).0, [10, 200, 30]);
-        assert_eq!(print.get_pixel(97, 301).0, [10, 200, 30]);
+        // Seen through the window, each pixel is the photo's own pixel at the same place:
+        // the photo is not moved nor rescaled to fit the window.
+        assert_eq!(print.get_pixel(97, 301).0, photo.get_pixel(97, 301).0);
+        assert_eq!(print.get_pixel(599, 900).0, [200, 0, 0]);
+        assert_eq!(print.get_pixel(601, 900).0, [0, 0, 200]);
+        assert_eq!(print.get_pixel(1100, 1490).0, [0, 0, 200]);
+        // The opaque frame hides the photo.
         assert_eq!(print.get_pixel(50, 50).0, [40, 20, 60]);
+        // Same photo, a frame with another window: the photo stays put.
+        let other = PrintFrame::new(windowed(1200, 1800, Window { x: 300, y: 200, width: 600, height: 900 }, false));
+        assert_eq!(compose_owned(photo, Some(&other)).get_pixel(599, 900).0, [200, 0, 0]);
     }
 
     #[test]

@@ -33,13 +33,13 @@ impl.Bind(ref.invariant("themes_are_validated_folders")) {
 
 ael.Invariant("photo_in_the_frame_window") {
     category = "consistency"
-    title = "The photo goes in the frame's transparent window"
-    statement = "The window is detected from the frame's transparent area (portrait or landscape, even with decoration over its centre); a frame transparent to the edges gives a full-bleed print."
+    title = "The photo covers the whole print, the frame is laid over it"
+    statement = "The photo always covers the whole sheet (centred cover crop) and never moves whatever the frame; the frame is drawn over it and shows the photo through its transparent area. The window (transparent area around the centre, portrait or landscape, even with decoration over its centre) is still detected, to tell the operator where the photo shows."
     scope = [ref.component("imaging")]
 }
 impl.Bind(ref.invariant("photo_in_the_frame_window")) {
     verified_by = [
-        impl.symbol("photo_is_placed_in_the_window", file = "src/compositor.rs"),
+        impl.symbol("photo_covers_the_whole_print_under_the_frame", file = "src/compositor.rs"),
         impl.symbol("portrait_window_is_detected", file = "src/compositor.rs"),
         impl.symbol("opaque_centre_still_finds_the_window", file = "src/compositor.rs"),
         impl.symbol("full_bleed_frame_covers_the_print", file = "src/compositor.rs"),
@@ -145,7 +145,7 @@ ael.Decision("offline_no_cloud") {
 
 ael.Decision("theme_event_frame_apart") {
     title = "Theme, event and frame are three things"
-    statement = "The theme is the operator's branding, the event is a booking, the frame belongs to the event; the photo goes in the frame's transparent window, or under the whole print when the frame is transparent to its edges."
+    statement = "The theme is the operator's branding, the event is a booking, the frame belongs to the event; the photo covers the whole print and the frame is laid over it."
     rationale = "Mixing them led to « wedding themes » and frames lost between events (AGENTS.md § 1)."
     rejected_alternatives = {
         frames_in_the_theme = "Keeping the frame in the theme forced a new theme for every event."

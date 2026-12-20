@@ -115,7 +115,7 @@ pub fn frame_messages(event_dir: &Path, frame_png: &Path, progress: &dyn Fn(usiz
 }
 
 fn frame_one(source: &Path, target: &Path, frame: &crate::compositor::PrintFrame) -> std::io::Result<()> {
-    use crate::compositor::{compose_owned, PrintFrame};
+    use crate::compositor::{compose_in_window, PrintFrame};
     let mut video = AviFile::open(source)?;
     if video.frames.is_empty() || video.width == 0 { return Err(std::io::Error::other("empty video")); }
     // The frame scaled so its window is as wide as the video: no upscaling of the guests.
@@ -132,7 +132,7 @@ fn frame_one(source: &Path, target: &Path, frame: &crate::compositor::PrintFrame
             video.read_frame(n, &mut jpeg)?;
             let (w, h) = crate::mjpeg::decode(&jpeg, &mut rgb, false, crate::mjpeg::Quality::Photo).map_err(std::io::Error::other)?;
             let photo = image::RgbImage::from_raw(w, h, std::mem::take(&mut rgb)).ok_or_else(|| std::io::Error::other("bad image"))?;
-            let framed = compose_owned(photo, Some(&scaled));
+            let framed = compose_in_window(photo, &scaled);
             writer.write_video(&crate::image_io::encode_jpeg(framed.as_raw(), width, height, 85)?)?;
             if !pcm.is_empty() {
                 let start = (n * per_frame).min(pcm.len());

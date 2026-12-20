@@ -1011,8 +1011,8 @@ impl Kiosk {
             .map(|[w, h]| Vec2::new(w as f32, h as f32))
             .or_else(|| self.preview_filtered.as_ref().map(TextureHandle::size_vec2));
         let (Some(camera), Some(frame)) = (camera, self.active_frame()) else { return None; };
-        // The guide shows what will be printed: the frame's photo window.
-        let print_ratio = frame.window.ratio();
+        // The guide shows what will be printed: the whole print, the photo covers it under the frame.
+        let print_ratio = frame.width as f32 / frame.height.max(1) as f32;
         // Printed region in camera UV (centre crop), then in screen space.
         let print_uv = ui::cover_uv(camera, Vec2::new(print_ratio, 1.0));
         let shown_uv = ui::cover_uv(camera, rect.size());

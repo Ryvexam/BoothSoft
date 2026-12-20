@@ -75,10 +75,10 @@ fn process(job: PhotoCommand) -> io::Result<PhotoResult> {
     let (mut image, camera_file) = match job.image {
         Captured::Rgb(image) => (image, None),
         Captured::Jpeg(file) => {
-            // Decode only what the print needs: the frame's photo window, or the
-            // review preview when there is no frame.
+            // Decode only what the print needs: the whole print (the photo covers it under
+            // the frame), or the review preview when there is no frame.
             let need = job.frame.as_ref().map_or(image_io::MinSize::LongEdge(PREVIEW_EDGE),
-                |frame| image_io::MinSize::Cover(frame.window.width, frame.window.height));
+                |frame| image_io::MinSize::Cover(frame.width, frame.height));
             (image_io::decode_jpeg_at_least(&file, need)?, Some(file))
         }
     };

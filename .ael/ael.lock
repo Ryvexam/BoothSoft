@@ -73,10 +73,10 @@
           "signature_hash": "3a817975374756dd13e86ccc924885803ae6f566544bc28b2d1d548bbce89003",
           "body_hash": "9227395cbc00838836b20f7424f7775d11beaa82ea13100766e0b1ed0ac96c6d"
         },
-        "crate::compositor::tests::photo_is_placed_in_the_window": {
+        "crate::compositor::tests::photo_covers_the_whole_print_under_the_frame": {
           "file": "src/compositor.rs",
-          "signature_hash": "f6c2a66d5ee81228391fb9452bccc171c7c6577889caf65fe0c005eac855348f",
-          "body_hash": "c1b5dfd631cfddf50960f22352da1eeb705ffa4189ebc0eca9754f8422e750a6"
+          "signature_hash": "faebd37a379893362e452be75cc25efda7eb93649d921d06656bded594f8d123",
+          "body_hash": "5caae2e7d502fa45e29ca8d64234c062d22bcf81b36d8e6811e0d92f2f33fd77"
         },
         "crate::compositor::tests::portrait_window_is_detected": {
           "file": "src/compositor.rs",

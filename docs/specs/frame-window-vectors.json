@@ -1,5 +1,5 @@
 {
-  "about": "Shared between BoothSoft (src/compositor.rs) and the operator's website preview: both must place the photo the same way. A frame is opaque except the `clear` rectangles, then the `opaque` rectangles are drawn back over them. Rectangles are [x, y, width, height].",
+  "about": "Shared between BoothSoft (src/compositor.rs) and the operator's website preview: both must place the photo the same way (since 0.28.0 the photo covers the whole sheet, cover crop to the sheet; the window is only reported). A frame is opaque except the `clear` rectangles, then the `opaque` rectangles are drawn back over them. Rectangles are [x, y, width, height].",
   "covers": [
     {
       "crop": [

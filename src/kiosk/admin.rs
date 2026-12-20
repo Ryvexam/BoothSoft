@@ -2203,7 +2203,7 @@ impl Kiosk {
                 let detail = self.frames[slot].as_ref().map_or_else(|| tr!(fr: "Chargement…", en: "Loading…").to_owned(), |f| {
                     let w = f.window;
                     if f.full_bleed() { tr!(fr: format!("{} · {}×{} · photo sur tout le tirage", source, f.width, f.height), en: format!("{} · {}×{} · photo over the whole print", source, f.width, f.height)) }
-                    else { tr!(fr: format!("{} · {}×{} · photo {}×{} à ({}, {})", source, f.width, f.height, w.width, w.height, w.x, w.y), en: format!("{} · {}×{} · photo {}×{} at ({}, {})", source, f.width, f.height, w.width, w.height, w.x, w.y)) }
+                    else { tr!(fr: format!("{} · {}×{} · photo sur tout le tirage, visible dans {}×{} à ({}, {})", source, f.width, f.height, w.width, w.height, w.x, w.y), en: format!("{} · {}×{} · photo over the whole print, seen through {}×{} at ({}, {})", source, f.width, f.height, w.width, w.height, w.x, w.y)) }
                 });
                 row(ui, pal, if portrait { tr!(fr: "Cadre portrait (1200×1800)", en: "Portrait frame (1200×1800)") } else { tr!(fr: "Cadre paysage (1800×1200)", en: "Landscape frame (1800×1200)") }, &detail, |ui| {
                     if custom && btn(ui, pal, tr!(fr: "Cadre du thème", en: "Theme frame"), Btn::Secondary).clicked() { reset = Some(portrait); }
@@ -2270,7 +2270,7 @@ impl Kiosk {
                 self.frame_path_loaded.clear();
                 let w = frame.window;
                 crate::log::info(format!("Frame imported ({name}): window {}x{} at ({}, {})", w.width, w.height, w.x, w.y));
-                Ok(tr!(fr: format!("Cadre importé : photo {}×{} à ({}, {})", w.width, w.height, w.x, w.y), en: format!("Frame imported: photo {}×{} at ({}, {})", w.width, w.height, w.x, w.y)))
+                Ok(tr!(fr: format!("Cadre importé : la photo couvre le tirage, visible dans {}×{} à ({}, {})", w.width, w.height, w.x, w.y), en: format!("Frame imported: the photo covers the print, seen through {}×{} at ({}, {})", w.width, w.height, w.x, w.y)))
             }
             Err(error) => Err(tr!(fr: format!("Import du cadre impossible : {error}"), en: format!("Cannot import the frame: {error}"))),
         }
