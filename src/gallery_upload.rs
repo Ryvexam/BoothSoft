@@ -216,6 +216,10 @@ pub fn ping(server: &Server) -> Result<Ping, Failure> {
 #[derive(Debug, Clone, Deserialize)]
 pub struct FrameLink {
     pub id: u64,
+    /// Version of the website's frame files: a new one means the same frame was redone
+    /// (for example its paper around the photo made transparent) and is downloaded again.
+    #[serde(default)]
+    pub version: u64,
     pub url: String,
 }
 

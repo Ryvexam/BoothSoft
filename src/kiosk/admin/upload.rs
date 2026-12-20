@@ -722,9 +722,11 @@ pub(super) fn sync_event_frames(server: &Server, root: &std::path::Path, referen
     for (portrait, link) in [(false, &links.landscape), (true, &links.portrait)] {
         let name = if portrait { "portrait" } else { "landscape" };
         let file = dir.join(format!("{name}.png"));
+        let version_key = format!("{name}.version");
         let known = ids.iter().find(|(k, _)| k == name).map(|(_, v)| *v);
+        let known_version = ids.iter().find(|(k, _)| *k == version_key).map_or(0, |(_, v)| *v);
         match link {
-            Some(link) if known == Some(link.id) && file.is_file() => {}
+            Some(link) if known == Some(link.id) && known_version == link.version && file.is_file() => {}
             Some(link) => {
                 let bytes = upload::download_frame(server, link)?;
                 let tmp = dir.join(format!("{name}.download.png"));
@@ -737,13 +739,14 @@ pub(super) fn sync_event_frames(server: &Server, root: &std::path::Path, referen
                 };
                 let _ = std::fs::remove_file(&tmp);
                 result?;
-                ids.retain(|(k, _)| k != name);
+                ids.retain(|(k, _)| k != name && *k != version_key);
                 ids.push((name.to_string(), link.id));
+                ids.push((version_key, link.version));
                 changed += 1;
             }
             None => {
                 if file.is_file() { let _ = std::fs::remove_file(&file); changed += 1; }
-                ids.retain(|(k, _)| k != name);
+                ids.retain(|(k, _)| k != name && *k != version_key);
             }
         }
     }

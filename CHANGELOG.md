@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-20
+
+### Fixed
+- Website frames: a frame the website has redone (same frame, new `version` in `GET /api/booth/frames`) is downloaded again at the next sync, instead of keeping the old file because its id did not change. The website now makes the plain white paper left around the photo transparent, which removes the white strip between the photo and the bottom of some frames; this brings the corrected file to booths that already had it. `ids.txt` keeps `<orientation>.version` beside each id.
+
 ## [0.28.0] - 2026-12-20
 
 ### Changed
