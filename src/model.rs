@@ -231,14 +231,20 @@ impl EventSlot {
     pub fn date(&self) -> NaiveDate {
         NaiveDate::parse_from_str(&self.date, "%Y-%m-%d").unwrap_or_else(|_| chrono::Local::now().date_naive())
     }
+    /// Last calendar day the event occupies: `end_date` when it is later than `date`, else
+    /// `date` (a party ending at 02:00 belongs to its evening, not to the next day).
+    pub fn last_day(&self) -> NaiveDate {
+        NaiveDate::parse_from_str(&self.end_date, "%Y-%m-%d").ok().filter(|d| *d > self.date()).unwrap_or_else(|| self.date())
+    }
+    /// The event is shown on this day in the maintenance calendar.
+    pub fn on_day(&self, day: NaiveDate) -> bool { self.date() <= day && day <= self.last_day() }
     pub fn start_time(&self) -> NaiveTime { parse_time(&self.start, 14) }
     pub fn end_time(&self) -> NaiveTime { parse_time(&self.end, 2) }
 
     /// Local start and end instants (end on the next day when it wraps midnight).
     pub fn window(&self) -> (NaiveDateTime, NaiveDateTime) {
         let start = self.date().and_time(self.start_time());
-        let last = NaiveDate::parse_from_str(&self.end_date, "%Y-%m-%d").ok().filter(|d| *d > self.date()).unwrap_or_else(|| self.date());
-        let mut end = last.and_time(self.end_time());
+        let mut end = self.last_day().and_time(self.end_time());
         if end <= start { end += chrono::Duration::days(1); }
         (start, end)
     }
@@ -507,6 +513,24 @@ mod theme_setting_tests {
         let data = serde_json::to_string(&settings).expect("serialize settings");
         let restored: Settings = serde_json::from_str(&data).expect("restore settings");
         assert_eq!(restored.theme_id, "my-brand");
+    }
+
+    #[test]
+    fn calendar_days_of_an_event() {
+        use super::EventSlot;
+        use chrono::NaiveDate;
+        let day = |d: &str| NaiveDate::parse_from_str(d, "%Y-%m-%d").expect("date");
+        // Past midnight: still only its evening.
+        let party = EventSlot { date: "2026-12-24".into(), start: "18:00".into(), end: "02:00".into(), ..EventSlot::default() };
+        assert!(party.on_day(day("2026-12-24")));
+        assert!(!party.on_day(day("2026-12-25")));
+        // Rental over several days: every day up to `end_date`.
+        let rental = EventSlot { end_date: "2026-12-26".into(), ..party.clone() };
+        assert!(rental.on_day(day("2026-12-25")) && rental.on_day(day("2026-12-26")));
+        assert!(!rental.on_day(day("2026-12-23")) && !rental.on_day(day("2026-12-27")));
+        // An end date before the start is ignored.
+        let odd = EventSlot { end_date: "2026-12-20".into(), ..party };
+        assert_eq!(odd.last_day(), day("2026-12-24"));
     }
 
     #[test]

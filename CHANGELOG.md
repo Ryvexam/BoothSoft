@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+### Changed
+- Maintenance › Événements: the planning is a month calendar instead of a long list. Each day shows its events by name, coloured by state; tap a day to edit its events below the grid, and « Ajouter un événement ce jour-là » adds one on that day. An event over several days shows on each day, a party past midnight only on its evening (`EventSlot::on_day`).
+
 ### Tests
 - The rule that places the photo in a frame (window measured on the frame, full page for a frame see-through to the edges, centred crop) is now pinned by shared vectors, `docs/specs/frame-window-vectors.json`: an operator's website that shows a preview of the print can run the same file and stay identical to the booth (`docs/specs/EVENT_FRAMES.md` § 13.7). `compositor::cover_crop` exposes the crop on its own; the ignored test `booth_print_for_comparison` writes the booth's print for a given frame and photo.
 
