@@ -320,7 +320,9 @@ impl Default for Settings {
         Self {
             // New installation: named in the computer's language.
             event_name: match crate::i18n::LanguageSetting::Auto.resolve() { crate::i18n::Lang::Fr => "Votre événement", crate::i18n::Lang::En => "Your event" }.into(),
-            theme_id: "default".into(),
+            // New installation: the bundled Christmas theme (« Noël », `themes/noel`); the
+            // safe-mode and fallback theme stays `default` (« Party »).
+            theme_id: "noel".into(),
             frame_path: String::new(),
             camera_index: 0,
             camera_provider: String::new(),
@@ -511,7 +513,7 @@ mod theme_setting_tests {
     fn older_settings_default_to_bundled_theme() {
         let settings: Settings = serde_json::from_str(r#"{"event_name":"Legacy event"}"#)
             .expect("old settings should remain compatible");
-        assert_eq!(settings.theme_id, "default");
+        assert_eq!(settings.theme_id, "noel");
     }
 
     #[test]

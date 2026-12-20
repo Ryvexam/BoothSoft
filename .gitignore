@@ -7,6 +7,7 @@
 /private/
 /themes/*/
 !/themes/default/
+!/themes/noel/
 *.plist.local
 
 # Local data, logs, test output

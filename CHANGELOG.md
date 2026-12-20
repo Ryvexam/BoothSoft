@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-20
+
+### Added
+- Christmas theme « Noël » (`themes/noel`), shipped with BoothSoft and used by new installations: night-blue welcome screen with a lit, snowy Christmas tree, gold « NOËL » logo, and landscape and portrait print frames with a fir garland, baubles and lights. Artwork generated with the Codex CLI on flat green, keyed out by `scripts/theme-art/key_green.py` (`themes-src/noel/README.md`). Existing booths keep their theme: pick « Noël » in Maintenance › Thème. Safe mode and the fallback theme stay « Party ».
+
 ## [0.29.0] - 2026-12-20
 
 ### Changed

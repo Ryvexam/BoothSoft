@@ -27,7 +27,7 @@ maintenance) : les cadres par événement arrivent avec `docs/specs/EVENT_FRAMES
 | Public (dans le dépôt, livré à tous) | Privé (jamais dans le dépôt) |
 | --- | --- |
 | Tout le code, les documents, les scripts | Le thème de la marque de chaque exploitant : logo, couleurs, illustrations |
-| **Un seul thème : « Party »** (`themes/default`), générique et festif | Les cadres, photos, réglages et plannings des clients |
+| Deux thèmes livrés : « Party » (`themes/default`, générique, thème de secours) et « Noël » (`themes/noel`, thème des installations neuves depuis la 0.30.0) | Les cadres, photos, réglages et plannings des clients |
 | Les cadres génériques de la bibliothèque | Les bibliothèques du kit Canon EDSDK (`EDSDK.dll`, `EdsImage.dll` : licence Canon, jamais dans le dépôt ni dans une version publiée) |
 | Les polices sous licence libre (OFL) | Tout nom de client, toute photo d'invité |
 
@@ -46,7 +46,7 @@ Refaire les captures et la démonstration du README : thème Party, caméra
   `BoothSoft/themes/<id>/` ou import d'un ZIP. Le code ne doit **jamais** supposer un
   thème de marque présent, ni contenir un nom de marque ou d'exploitant dans un texte,
   un identifiant ou une valeur par défaut.
-- Une installation neuve démarre sur le thème « Party » et un cadre générique.
+- Une installation neuve démarre sur le thème « Noël » (décision du 20/12/2026) ; le mode sans échec et le repli restent sur « Party ».
 - Les exemples des documents et des tests utilisent des noms fictifs (« Léa & Hugo »)
   et le thème « Party ».
 
@@ -186,8 +186,8 @@ Accès maintenance dans un scénario : 5 clics rapides en (50, 50) sur le live.
 | `src/gallery_upload.rs`, `src/kiosk/admin/upload.rs` | Envoi du ZIP d'un événement au site de l'exploitant et téléchargement du cadre de l'événement (seules sorties réseau, à la main) |
 | `src/update.rs`, `src/kiosk/admin/update_ui.rs` | Mise à jour en un bouton : version signée Ed25519, remplacement des fichiers, retour arrière (`docs/specs/UPDATES.md`) |
 | `src/bin/` | `boothsoft-bench`, `boothsoft-doctor`, `boothsoft-theme-check` |
-| `themes/` | Seul thème livré : `default` (« Party »), avec un cadre paysage et un cadre portrait |
-| `scripts/theme-art/generate.py` | Génération des illustrations des thèmes livrés (outil de dev) |
+| `themes/` | Thèmes livrés : `default` (« Party ») et `noel` (« Noël », visuels générés avec Codex, sources dans `themes-src/noel/`), chacun avec un cadre paysage et un cadre portrait |
+| `scripts/theme-art/generate.py`, `scripts/theme-art/key_green.py` | Génération des illustrations de « Party » ; détourage des visuels de « Noël » générés sur fond vert (outils de dev) |
 
 Détail des fils, des écrans et des données : `docs/ARCHITECTURE.md`.
 

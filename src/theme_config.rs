@@ -455,5 +455,7 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("themes");
         let theme = load(&root, "default").expect("Bundled theme must validate");
         assert_eq!(theme.config.name, "Party");
+        let noel = load(&root, "noel").expect("Bundled Christmas theme must validate");
+        assert_eq!(noel.config.name, "Noël");
     }
 }

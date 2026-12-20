@@ -13,7 +13,7 @@ for exe in boothsoft.exe boothsoft-guard.exe boothsoft-doctor.exe; do
   [ -f "$bin/$exe" ] && cp "$bin/$exe" "$stage/"
 done
 [ -f "$stage/boothsoft.exe" ] || { echo "no boothsoft.exe in $bin" >&2; exit 1; }
-mkdir -p "$stage/themes" && cp -R "$root/themes/default" "$stage/themes/"
+mkdir -p "$stage/themes" && cp -R "$root/themes/default" "$root/themes/noel" "$stage/themes/"
 cp "$root/LICENSE" "$root/NOTICE" "$stage/"
 rm -f "$out"; (cd "$stage" && zip -qr -9 "$out" .)
 rm -rf "$stage"

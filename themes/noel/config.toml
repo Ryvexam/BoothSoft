@@ -1,0 +1,46 @@
+# BoothSoft theme manifest. Assets are relative to this theme directory.
+# Do not put secrets, tokens, or absolute filesystem paths here.
+# Christmas theme: artwork generated with the Codex CLI, then trimmed and keyed
+# (themes-src/noel/README.md).
+schema_version = 1
+name = "Noël"
+
+[colors]
+background = "#0E1A2E"
+foreground = "#FFF8EC"
+primary = "#E8B85A"
+accent = "#D6334A"
+surface = "#18294A"
+muted = "#A9B6CC"
+
+[assets]
+logo = "assets/logo.png"
+frame = "assets/frame.png"
+frame_portrait = "assets/frame-portrait.png"
+background = "assets/background.png"
+
+[ui]
+# Texts below are in French; [ui.en] gives the English ones.
+language = "fr"
+shutter_label = "Prendre la photo"
+retake_label = "Reprendre"
+finish_label = "Terminer"
+print_label = "Imprimer"
+start_label = "On y va !"
+welcome_eyebrow = "Photobooth de Noël"
+welcome_title = "Joyeux\nNoël !"
+welcome_subtitle = "Pulls moches, bonnets et grands sourires : venez poser !"
+thanks_title = "Magique !"
+thanks_subtitle = "Votre photo arrive. Joyeuses fêtes !"
+
+[ui.en]
+shutter_label = "Take the photo"
+retake_label = "Retake"
+finish_label = "Done"
+print_label = "Print"
+start_label = "Let's go!"
+welcome_eyebrow = "Christmas photobooth"
+welcome_title = "Merry\nChristmas!"
+welcome_subtitle = "Ugly sweaters, hats and big smiles: come and pose!"
+thanks_title = "Magical!"
+thanks_subtitle = "Your photo is on its way. Happy holidays!"
