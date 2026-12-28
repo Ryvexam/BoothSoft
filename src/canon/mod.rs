@@ -17,10 +17,10 @@
 
 mod sdk;
 
-use crate::camera::{CameraDevice, CameraProvider, Captured, FrameSource, Power, SourceStatus};
+use crate::camera::{CameraDevice, CameraProvider, Captured, Control, ControlState, Controls, FrameSource, Power, SourceStatus, Tuning};
 use sdk::{Api, Ref};
 use std::{
-    collections::VecDeque,
+    collections::{BTreeSet, VecDeque},
     ffi::{c_void, CStr},
     ptr,
     sync::{
@@ -127,6 +127,17 @@ impl FrameSource for Source {
     fn focus(&mut self) {
         let _ = call(|engine| engine.focus());
     }
+
+    fn controls(&mut self) -> Controls { call(|engine| engine.controls()).unwrap_or_default() }
+
+    fn set_tuning(&mut self, tuning: &Tuning) -> Result<(), String> {
+        let tuning = tuning.clone();
+        call(move |engine| engine.set_tuning(tuning))?
+    }
+
+    fn set_zoom(&mut self, on: bool) { let _ = call(move |engine| engine.set_zoom(on)); }
+
+    fn drive_lens(&mut self, step: i8) -> Result<(), String> { call(move |engine| engine.drive_lens(step))? }
 
     fn keep_alive(&mut self) {
         if let Ok(Some(status)) = call(|engine| engine.keep_alive()) {
@@ -239,6 +250,79 @@ struct Session {
     af_until: Option<Instant>,
     /// Face-detection focusing was asked of the camera (first autofocus of the session).
     af_face_set: bool,
+    /// Settings chosen in maintenance, and those written since the session opened
+    /// (they go back to their default when the operator gives them up).
+    tuning: Tuning,
+    written: BTreeSet<Control>,
+    zoomed: bool,
+    /// Focusing method to put back after the magnified live view.
+    af_mode_before_zoom: Option<u32>,
+}
+
+/// Property behind each control, and the value that means "back to normal".
+fn property(control: Control) -> (u32, Option<u32>) {
+    match control {
+        Control::Iso => (sdk::PROP_ISO, Some(sdk::ISO_AUTO)),
+        // Manual mode: `set_brightness` chooses them again.
+        Control::Shutter => (sdk::PROP_TV, None),
+        Control::Aperture => (sdk::PROP_AV, None),
+        Control::WhiteBalance => (sdk::PROP_WHITE_BALANCE, Some(0)),
+        Control::PictureStyle => (sdk::PROP_PICTURE_STYLE, Some(0x87)),
+        Control::Metering => (sdk::PROP_METERING_MODE, Some(3)),
+    }
+}
+
+/// The dial position allows this control.
+fn adjustable(control: Control, mode: u32) -> bool {
+    match control {
+        Control::Shutter => matches!(mode, sdk::AE_MANUAL | sdk::AE_TV),
+        Control::Aperture => matches!(mode, sdk::AE_MANUAL | sdk::AE_AV),
+        _ => matches!(mode, sdk::AE_PROGRAM | sdk::AE_TV | sdk::AE_AV | sdk::AE_MANUAL),
+    }
+}
+
+/// Label of a value, `None` for one BoothSoft does not offer (bulb, custom slots).
+fn value_label(control: Control, code: u32) -> Option<String> {
+    use crate::tr;
+    let word = match (control, code) {
+        (Control::Iso, sdk::ISO_AUTO) => "Auto",
+        (Control::Iso, _) => return sdk::iso_label(code),
+        (Control::Shutter, _) => return sdk::tv_label(code),
+        (Control::Aperture, _) => return sdk::av_label(code),
+        (Control::WhiteBalance, 0) => "Auto",
+        (Control::WhiteBalance, 1) => tr!(fr: "Lumière du jour", en: "Daylight"),
+        (Control::WhiteBalance, 8) => tr!(fr: "Ombre", en: "Shade"),
+        (Control::WhiteBalance, 2) => tr!(fr: "Nuageux", en: "Cloudy"),
+        (Control::WhiteBalance, 3) => tr!(fr: "Ampoules (tungstène)", en: "Bulbs (tungsten)"),
+        (Control::WhiteBalance, 4) => tr!(fr: "Néons (fluorescent)", en: "Fluorescent"),
+        (Control::WhiteBalance, 5) => "Flash",
+        (Control::PictureStyle, 0x87) => "Auto",
+        (Control::PictureStyle, 0x81) => "Standard",
+        (Control::PictureStyle, 0x82) => "Portrait",
+        (Control::PictureStyle, 0x83) => tr!(fr: "Paysage", en: "Landscape"),
+        (Control::PictureStyle, 0x84) => tr!(fr: "Neutre", en: "Neutral"),
+        (Control::PictureStyle, 0x85) => tr!(fr: "Fidèle", en: "Faithful"),
+        (Control::PictureStyle, 0x86) => tr!(fr: "Noir et blanc", en: "Monochrome"),
+        (Control::PictureStyle, 0x88) => tr!(fr: "Détails fins", en: "Fine detail"),
+        (Control::Metering, 3) => tr!(fr: "Toute l'image", en: "Whole picture"),
+        (Control::Metering, 4) => tr!(fr: "Partielle (centre)", en: "Partial (centre)"),
+        (Control::Metering, 5) => tr!(fr: "Moyenne au centre", en: "Centre-weighted"),
+        (Control::Metering, 1) => tr!(fr: "Point central", en: "Spot"),
+        _ => return None,
+    };
+    Some(word.into())
+}
+
+fn control_name(control: Control) -> &'static str {
+    use crate::tr;
+    match control {
+        Control::Iso => "ISO",
+        Control::Shutter => tr!(fr: "vitesse", en: "shutter speed"),
+        Control::Aperture => tr!(fr: "ouverture", en: "aperture"),
+        Control::WhiteBalance => tr!(fr: "balance des blancs", en: "white balance"),
+        Control::PictureStyle => tr!(fr: "style d'image", en: "picture style"),
+        Control::Metering => tr!(fr: "mesure de la lumière", en: "metering"),
+    }
 }
 
 struct Engine {
@@ -358,6 +442,10 @@ impl Engine {
             photo_size: None,
             af_until: None,
             af_face_set: false,
+            tuning: Tuning::new(),
+            written: BTreeSet::new(),
+            zoomed: false,
+            af_mode_before_zoom: None,
         });
         // Photos go to the computer, not to a card (none is needed in the camera).
         self.set_u32_patiently(sdk::PROP_SAVE_TO, sdk::SAVE_TO_HOST).map_err(|code| { self.close(); format!("Canon save-to-computer: {}", sdk::error_text(code)) })?;
@@ -393,6 +481,8 @@ impl Engine {
             self.close();
             return Err(format!("Canon live view: {}", sdk::error_text(code)));
         }
+        // A magnified live view left by a crash must not reach the guests.
+        if self.get_u32(sdk::PROP_EVF_ZOOM).is_ok_and(|zoom| zoom > 1) { let _ = self.set_u32_patiently(sdk::PROP_EVF_ZOOM, 1); }
         Ok(self.status())
     }
 
@@ -436,7 +526,7 @@ impl Engine {
     fn focus(&mut self) {
         // Face mode is set at the first autofocus only: with autofocus off (the default),
         // the camera's own focusing method is left as the operator set it.
-        if self.session.as_ref().is_some_and(|s| s.live_view && !s.af_face_set) {
+        if self.session.as_ref().is_some_and(|s| s.live_view && !s.zoomed && !s.af_face_set) {
             match self.set_u32_patiently(sdk::PROP_EVF_AF_MODE, sdk::EVF_AF_FACE) {
                 Ok(()) => crate::log::info("Canon: live view focus on faces"),
                 Err(code) => crate::log::info(format!("Canon: face focus not available ({})", sdk::error_text(code))),
@@ -554,7 +644,7 @@ impl Engine {
 
     fn set_live_view(&mut self, on: bool) -> Result<(), u32> {
         if self.session.as_ref().is_some_and(|s| s.live_view == on) { return Ok(()); }
-        if on { let _ = self.set_u32_patiently(sdk::PROP_EVF_MODE, 1); }
+        if on { let _ = self.set_u32_patiently(sdk::PROP_EVF_MODE, 1); } else { self.set_zoom(false); }
         let device = self.get_u32(sdk::PROP_EVF_OUTPUT_DEVICE).map_err(|code| self.check(code))?;
         let wanted = if on { device | sdk::EVF_OUTPUT_PC } else { device & !sdk::EVF_OUTPUT_PC };
         self.set_u32_patiently(sdk::PROP_EVF_OUTPUT_DEVICE, wanted).map_err(|code| self.check(code))?;
@@ -583,10 +673,123 @@ impl Engine {
         if code == sdk::OK { Ok(()) } else { Err(self.check(code)) }
     }
 
+    // ── settings from the maintenance ──
+
+    /// Codes the camera accepts for `control` now, in ascending order, labels included.
+    fn options(&self, control: Control, mode: u32) -> Vec<(u32, String)> {
+        if !adjustable(control, mode) { return Vec::new(); }
+        let mut codes = self.allowed(property(control).0);
+        if codes.is_empty() {
+            // Some models do not list these two, but accept the usual values.
+            codes = match control {
+                Control::WhiteBalance => vec![0, 1, 8, 2, 3, 4, 5],
+                Control::PictureStyle => vec![0x87, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86],
+                _ => Vec::new(),
+            };
+        }
+        if matches!(control, Control::Iso | Control::Shutter | Control::Aperture) { codes.sort_unstable(); }
+        codes.into_iter().filter_map(|code| value_label(control, code).map(|label| (code, label))).collect()
+    }
+
+    fn controls(&mut self) -> Controls {
+        self.pump();
+        let Ok(mode) = self.get_u32(sdk::PROP_AE_MODE) else { return Controls::default() };
+        Controls {
+            mode: match mode {
+                sdk::AE_PROGRAM => "P".into(),
+                sdk::AE_TV => "Tv".into(),
+                sdk::AE_AV => "Av".into(),
+                sdk::AE_MANUAL => "M".into(),
+                _ => crate::tr!(fr: "automatique", en: "automatic").into(),
+            },
+            items: Control::ALL.into_iter().map(|control| ControlState {
+                control, value: self.get_u32(property(control).0).ok(), options: self.options(control, mode),
+            }).collect(),
+            lens: true,
+            zoom: true,
+        }
+    }
+
+    /// Writes the chosen values that differ from the camera's; a value given up goes back to
+    /// normal. Shutter and aperture left out are chosen by `set_brightness`, called next.
+    fn set_tuning(&mut self, tuning: Tuning) -> Result<(), String> {
+        let mode = self.get_u32(sdk::PROP_AE_MODE).map_err(|code| sdk::error_text(self.check(code)))?;
+        let mut refused = Vec::new();
+        for control in Control::ALL {
+            let (prop, normal) = property(control);
+            let value = match tuning.get(control.id()) {
+                Some(&value) => {
+                    if !self.options(control, mode).iter().any(|(code, _)| *code == value) {
+                        refused.push(control_name(control).to_owned());
+                        continue;
+                    }
+                    value
+                }
+                None => match (self.session.as_mut().is_some_and(|s| s.written.remove(&control)), normal) {
+                    (true, Some(normal)) => normal,
+                    _ => continue,
+                },
+            };
+            if tuning.contains_key(control.id()) { if let Some(session) = self.session.as_mut() { session.written.insert(control); } }
+            if self.get_u32(prop) == Ok(value) { continue; }
+            match self.set_u32_patiently(prop, value) {
+                Ok(()) => crate::log::info(format!("Canon: {} set to {}", control.id(), value_label(control, value).unwrap_or_default())),
+                Err(code) if sdk::is_disconnection(code) => return Err(sdk::error_text(self.check(code))),
+                Err(code) => refused.push(format!("{} ({})", control_name(control), sdk::error_text(code))),
+            }
+        }
+        if let Some(session) = self.session.as_mut() { session.tuning = tuning; }
+        if refused.is_empty() { Ok(()) } else { Err(refused.join(", ")) }
+    }
+
+    fn chosen(&self, control: Control) -> bool { self.session.as_ref().is_some_and(|s| s.tuning.contains_key(control.id())) }
+
+    /// Live view magnified x5 around the centre, to judge the focus.
+    fn set_zoom(&mut self, on: bool) {
+        let Some(session) = self.session.as_ref() else { return };
+        if session.zoomed == on || !session.live_view { return; }
+        self.af_tick(true);
+        if on {
+            // Face detection and magnification exclude each other.
+            if let Ok(mode) = self.get_u32(sdk::PROP_EVF_AF_MODE) {
+                if mode == sdk::EVF_AF_FACE && self.set_u32_patiently(sdk::PROP_EVF_AF_MODE, sdk::EVF_AF_LIVE).is_ok() {
+                    if let Some(session) = self.session.as_mut() { session.af_mode_before_zoom = Some(mode); }
+                }
+            }
+        }
+        let result = self.set_u32_patiently(sdk::PROP_EVF_ZOOM, if on { 5 } else { 1 });
+        if let Err(code) = result { crate::log::info(format!("Canon: live view zoom refused ({})", sdk::error_text(code))); }
+        if let Some(session) = self.session.as_mut() { session.zoomed = on && result.is_ok(); }
+        if !on || result.is_err() {
+            if let Some(mode) = self.session.as_mut().and_then(|s| s.af_mode_before_zoom.take()) {
+                let _ = self.set_u32_patiently(sdk::PROP_EVF_AF_MODE, mode);
+            }
+        }
+    }
+
+    /// One step of the lens's focus motor: 1..3 farther, -1..-3 closer.
+    fn drive_lens(&mut self, step: i8) -> Result<(), String> {
+        self.af_tick(true);
+        let (Some(api), Some(session)) = (self.api.as_ref(), self.session.as_ref()) else { return Err(sdk::error_text(sdk::ERR_SESSION_NOT_OPEN)) };
+        if step == 0 || !session.live_view { return Ok(()); }
+        let parameter = i32::from(step.unsigned_abs().min(3)) | if step > 0 { 0x8000 } else { 0 };
+        let mut code = sdk::OK;
+        for attempt in 0..5 {
+            if attempt > 0 { std::thread::sleep(Duration::from_millis(40)); }
+            // SAFETY: valid session handle, on the kit's thread.
+            code = unsafe { (api.EdsSendCommand)(session.camera, sdk::COMMAND_DRIVE_LENS, parameter) };
+            if code != sdk::ERR_DEVICE_BUSY { break; }
+        }
+        // Still busy with the previous step: the next one will do.
+        if code == sdk::OK || code == sdk::ERR_DEVICE_BUSY { return Ok(()); }
+        Err(sdk::error_text(self.check(code)))
+    }
+
     /// Releases the shutter and returns the camera's JPEG file.
     fn capture(&mut self) -> Result<Vec<u8>, String> {
         // The focus found during the countdown is kept: the shutter does not refocus.
         self.af_tick(true);
+        self.set_zoom(false);
         let (Some(api), Some(session)) = (self.api.as_ref(), self.session.as_ref()) else { return Err("Canon camera not connected".into()) };
         let camera = session.camera;
         let shutter = if session.autofocus { sdk::SHUTTER_COMPLETELY } else { sdk::SHUTTER_COMPLETELY_NON_AF };
@@ -674,13 +877,20 @@ impl Engine {
             sdk::AE_MANUAL => {
                 // Manual: BoothSoft sets the exposure itself. Widest aperture of the
                 // lens, 1/60 s moved by the brightness, ISO auto (set at connection).
-                if let Some(&widest) = self.allowed(sdk::PROP_AV).iter().min() {
+                // A speed or an aperture chosen in maintenance is left alone.
+                if let Some(&widest) = self.allowed(sdk::PROP_AV).iter().min().filter(|&&widest| !self.chosen(Control::Aperture) && self.get_u32(sdk::PROP_AV) != Ok(widest)) {
                     if let Err(code) = self.set_u32_patiently(sdk::PROP_AV, widest) {
                         crate::log::info(format!("Canon: aperture refused ({})", sdk::error_text(code)));
                     }
                 }
+                if self.chosen(Control::Shutter) {
+                    return if thirds == 0 { Ok(()) } else {
+                        Err(crate::tr!(fr: "vitesse choisie à la main : remettez-la par défaut, ou changez la vitesse ou l'ISO", en: "shutter speed set by hand: put it back to default, or change the speed or the ISO").into())
+                    };
+                }
                 let wanted = sdk::tv_code(thirds);
                 let tv = self.allowed(sdk::PROP_TV).into_iter().filter(|&c| c != 0x0C && c != 0).min_by_key(|&c| c.abs_diff(wanted)).unwrap_or(wanted);
+                if self.get_u32(sdk::PROP_TV) == Ok(tv) { return Ok(()); }
                 self.set_u32_patiently(sdk::PROP_TV, tv).map_err(|code| sdk::error_text(self.check(code)))?;
                 crate::log::info(format!("Canon: manual mode, shutter code 0x{tv:02X} (brightness {thirds}/3), widest aperture"));
                 Ok(())

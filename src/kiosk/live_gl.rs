@@ -119,6 +119,12 @@ impl LiveView {
         let Some([w, h]) = self.size else { return false; };
         let mut uv = super::ui::cover_uv(egui::vec2(w as f32, h as f32), rect.size());
         if mirror { uv = Rect::from_min_max(egui::pos2(uv.max.x, uv.min.y), egui::pos2(uv.min.x, uv.max.y)); }
+        self.paint_part(painter, rect, uv, filter, radius, shade)
+    }
+
+    /// Same, showing the part `uv` (0..1) of the picture stretched over `rect`.
+    pub fn paint_part(&self, painter: &egui::Painter, rect: Rect, uv: Rect, filter: PhotoFilter, radius: f32, shade: Shade) -> bool {
+        if self.size.is_none() { return false; }
         let (matrix, offset) = filter_matrix(filter);
         let shared = Arc::clone(&self.shared);
         let recycle = self.recycle.clone();

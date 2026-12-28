@@ -13,7 +13,7 @@ use crate::kiosk::ui;
 use eframe::egui::{self, Align2, Color32, CornerRadius, Event, Id, Key as EKey, Modifiers, Pos2, Rect, Sense, Stroke, Vec2};
 use std::time::{Duration, Instant};
 
-/// Settings › Caméra & écran › Clavier tactile.
+/// Settings › Écran & veille › Clavier tactile.
 /// 0 automatic, 1 always (any other value), 2 never.
 pub const MODE_AUTO: u8 = 0;
 pub const MODE_NEVER: u8 = 2;

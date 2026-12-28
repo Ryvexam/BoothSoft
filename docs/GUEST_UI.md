@@ -51,7 +51,7 @@ up (`wake_on_motion`, default on); a tap wakes it too.
   badges, "Imprimer N tirages" (confirmation above 3). Memory: thumbnails
   420 px + one full-size texture decoded on selection (+~15 MB, released when
   the session ends).
-* **Start with the computer** (Caméra & écran): per-user start-up entry
+* **Start with the computer** (Écran & veille): per-user start-up entry
   (Windows `HKCU\…\Run`, macOS LaunchAgent, Linux XDG autostart). The app opens
   full screen on the live view of the scheduled event. For an unattended booth
   also enable Windows automatic sign-in and disable sleep / screen saver.
@@ -267,6 +267,20 @@ Synthetic camera (`=1`), Noël landscape frame, 1280×800, no GPU, two runs of 1
 `ui::live_view_rect` shrinks the picture when the screen would hide an edge of the print
 (3:2 reflex on 16:9: 1620×1080 in 1920×1080). Checked with a unit test and the demo's
 4:3 picture, not with a real reflex.
+
+### Maintenance: camera page (28/12/2026)
+
+Software OpenGL, 1280×800, `scripts/canon/fake_edsdk.c` (1056×704 live view). The page shows a
+live view at 15 images/s, only while it is open; the rest of the maintenance stays still.
+
+| Screen | CPU (one core) | RSS |
+| --- | --- | --- |
+| Overview (unchanged) | 0 % | 143 MB |
+| « Appareil photo », live preview and sharpness gauge | 50 % | 137 MB |
+| Guests' live view, after the page | 19 % | 137 MB |
+
+The page redraws every frame (a change of focus hardly moves the motion gate's averages), hence
+more than the guests' live view, which skips still frames.
 
 ### Guest book at 60 images/s (28/12/2026)
 

@@ -186,7 +186,7 @@ themes/<id>/
 ## 8. Maintenance
 
 `src/kiosk/admin.rs`. Barre du haut, menu latéral (`AdminSection` : Vue d'ensemble,
-Événements, Impression, Caméra & écran, Thème, Sécurité, Données), page en cartes,
+Événements, Impression, Appareil photo, Écran & veille, Thème, Sécurité, Données), page en cartes,
 barre « Modifications non enregistrées » tant que `Settings` diffère de la copie
 enregistrée (`Kiosk::admin_saved`). Le thème et le code PIN s'enregistrent
 immédiatement (`save_only`), le reste au bouton Enregistrer ou en quittant.

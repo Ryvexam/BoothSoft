@@ -87,7 +87,7 @@ vraiment besoin : **une borne qu'on allume et qui tient seule toute une soirée*
 </table>
 
 **Appareils photo** : webcams USB sur tous les systèmes, et **Canon EOS** en USB (live,
-photos pleine résolution, mise au point pendant le décompte) grâce au kit de Canon
+photos pleine résolution, mise au point, ISO, vitesse, ouverture et couleurs réglés depuis la borne) grâce au kit de Canon
 chargé au lancement — voir [`docs/CANON.md`](docs/CANON.md). **Imprimantes** : toute
 imprimante installée sur le système ; pensé pour les imprimantes 10×15 à sublimation
 thermique (DNP et équivalentes).

@@ -37,6 +37,9 @@ La prise en charge des **Canon EOS** est dans le dépôt public (`src/canon/`, d
 et toute autre caméra propre à un exploitant passent par le point d'extension
 (`docs/EXTENSIONS.md`).
 
+Essayer le code Canon sans appareil (Linux) : `scripts/canon/fake_edsdk.c`, un faux kit à charger avec
+`BOOTHSOFT_EDSDK` (mode d'emploi en tête du fichier). Il ne prouve rien sur un vrai appareil.
+
 Refaire les captures et la démonstration du README : thème Party, caméra
 `BOOTHSOFT_SYNTHETIC_CAMERA=guests`, `scripts/perf/monitor.py` pour les clics et
 `ffmpeg -f x11grab` pour la vidéo ; fichiers dans `docs/media/`. Captures du README
@@ -169,9 +172,10 @@ Accès maintenance dans un scénario : 5 clics rapides en (50, 50) sur le live.
 | `src/kiosk/burst.rs` | Mode rafale : prise de vue en série et écran de choix |
 | `src/kiosk/admin.rs` | Maintenance : code PIN, pages de réglages, thèmes, quota |
 | `src/kiosk/admin/photos.rs` | Maintenance › Données : photos d'un événement enregistré, page par page, et suppression d'une photo (borne, clé USB, donc jamais exportée ni envoyée) |
+| `src/kiosk/admin/camera_page.rs` | Maintenance › Appareil photo : aperçu en direct, jauge de netteté, loupe, slider de mise au point, photo test, ISO, vitesse, ouverture, couleurs (`docs/CANON.md`) |
 | `src/kiosk/admin/keyboard.rs` | Clavier tactile de la maintenance (`docs/specs/TOUCH_KEYBOARD.md`) |
 | `src/camera.rs` | Fil caméra, sources (`FrameSource`), détection de mouvement et de présence |
-| `src/canon/` | Canon EOS par le kit EDSDK chargé au lancement (fil `bs-canon`) : live, photo, mise au point pendant le décompte, luminosité, veille |
+| `src/canon/` | Canon EOS par le kit EDSDK chargé au lancement (fil `bs-canon`) : live, photo, mise au point (décompte et slider), loupe, exposition et couleurs, veille |
 | `src/mjpeg.rs` | Décodage JPEG rapide (libjpeg-turbo), tolérant aux images corrompues |
 | `src/photo_worker.rs` | Fil photo : filtre, enregistrement, composition avec le cadre |
 | `src/compositor.rs` | Recadrage, redimensionnement (SIMD), pose du cadre PNG ; règle fixée par `docs/specs/frame-window-vectors.json` (partagée avec un site qui montre un aperçu) |

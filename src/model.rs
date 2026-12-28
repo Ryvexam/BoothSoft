@@ -37,6 +37,9 @@ pub struct Settings {
     /// the camera's live-view autofocus hunts and can leave the photo blurred; the focus
     /// set once on the camera (lens on MF) is then more reliable.
     pub camera_autofocus: bool,
+    /// Camera settings chosen in maintenance (ISO, speed, white balance…): see `camera::Tuning`.
+    /// Absent = left to the camera.
+    pub camera_controls: std::collections::BTreeMap<String, u32>,
     /// Prints per roll of the printer's paper (and ribbon), 0 = not counted
     /// (`docs/specs/PRINTER_STATUS.md`).
     pub paper_roll_capacity: u16,
@@ -350,6 +353,7 @@ impl Default for Settings {
             touch_keyboard: 0,
             countdown_seconds: 7,
             camera_autofocus: false,
+            camera_controls: std::collections::BTreeMap::new(),
             paper_roll_capacity: 0,
             printer_model: String::new(),
             usb_backup: false,
@@ -400,6 +404,7 @@ impl Settings {
         self.photo_timeout_seconds = self.photo_timeout_seconds.clamp(15, 300);
         self.camera_index = self.camera_index.min(20);
         self.camera_provider = self.camera_provider.trim().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(40).collect();
+        self.camera_controls.retain(|key, _| key.len() <= 20);
         self.session_limit = self.session_limit.min(100_000);
         self.live_fps = self.live_fps.clamp(10, 30);
         self.brightness = self.brightness.clamp(-9, 9);

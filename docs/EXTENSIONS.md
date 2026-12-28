@@ -97,8 +97,12 @@ Le fichier `.gitignore` du dépôt public ignore tout dossier de `themes/` autre
    | `set_video(video)` | Livre d'or choisi (`true`) ou quitté (`false`) : passer au format le plus fluide, puis revenir au format photo | rien |
    | `set_idle(idle) -> bool` | Personne n'a besoin d'images (veille, maintenance depuis 60 s) : la source peut couper sa visée. Renvoie `true` si elle l'a fait : plus aucune lecture jusqu'à `set_idle(false)`, la borne se réveille alors au toucher seulement | `false` |
    | `keep_alive_interval()`, `keep_alive()` | Repousser la mise en veille de l'appareil, rafraîchir l'état | jamais |
-   | `status() -> SourceStatus` | Modèle, alimentation (secteur / batterie %), taille des photos ; affiché dans Maintenance → Caméra | vide |
-   | `set_brightness(tiers) -> Result` | Luminosité des photos en tiers de diaphragme (−9..=9) par rapport à la mesure de l'appareil, réglée dans Maintenance → Caméra et réappliquée à chaque connexion. `Err(raison)` est affichée sous le réglage (par exemple une molette en mode manuel) | `Err` sauf pour 0 |
+   | `status() -> SourceStatus` | Modèle, alimentation (secteur / batterie %), taille des photos ; affiché dans Maintenance → Appareil photo | vide |
+   | `set_brightness(tiers) -> Result` | Luminosité des photos en tiers de diaphragme (−9..=9) par rapport à la mesure de l'appareil, réglée dans Maintenance → Appareil photo et réappliquée à chaque connexion. `Err(raison)` est affichée sous le réglage (par exemple une molette en mode manuel) | `Err` sauf pour 0 |
+   | `controls() -> Controls` | Réglages proposés par la page « Appareil photo » : valeurs acceptées maintenant (codes propres à la source, avec leur libellé), mode, objectif motorisé, loupe | vide |
+   | `set_tuning(choix) -> Result` | Applique les valeurs choisies, à chaque changement et à chaque connexion ; un réglage absent revient à son défaut. Suivi de `set_brightness`. `Err` nomme ce qui est refusé | rien |
+   | `drive_lens(pas) -> Result` | Déplace la mise au point : 1 à 3, négatif = plus près | `Err` |
+   | `set_zoom(actif)` | Agrandit la visée pour juger la netteté (sinon la page agrandit l'image) | rien |
 
    `CameraDevice` porte `provider` (vide = webcam) ; les réglages enregistrent
    `camera_provider` avec `camera_index`. La reprise après débranchement (toutes les

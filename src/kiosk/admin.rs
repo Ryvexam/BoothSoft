@@ -13,6 +13,8 @@ use eframe::egui::{Align, FontId, Layout, Margin, Sense, StrokeKind, UiBuilder};
 mod upload;
 mod shop;
 mod photos;
+mod camera_page;
+pub use camera_page::CameraPage;
 pub use photos::PhotoBrowser;
 mod update_ui;
 mod keyboard;
@@ -51,6 +53,7 @@ pub(super) enum AdminSection {
     Event,
     Printing,
     Camera,
+    Display,
     Theme,
     Security,
     Data,
@@ -58,14 +61,15 @@ pub(super) enum AdminSection {
 }
 
 impl AdminSection {
-    const ALL: [Self; 8] = [Self::Overview, Self::Event, Self::GuestBook, Self::Printing, Self::Camera, Self::Theme, Self::Security, Self::Data];
+    const ALL: [Self; 9] = [Self::Overview, Self::Event, Self::GuestBook, Self::Printing, Self::Camera, Self::Display, Self::Theme, Self::Security, Self::Data];
 
     fn title(self) -> &'static str {
         match self {
             Self::Overview => tr!(fr: "Vue d'ensemble", en: "Overview"),
             Self::Event => tr!(fr: "Événements", en: "Events"),
             Self::Printing => tr!(fr: "Impression", en: "Printing"),
-            Self::Camera => tr!(fr: "Caméra & écran", en: "Camera & screen"),
+            Self::Camera => tr!(fr: "Appareil photo", en: "Camera"),
+            Self::Display => tr!(fr: "Écran & veille", en: "Screen & sleep"),
             Self::Theme => tr!(fr: "Thème", en: "Theme"),
             Self::Security => tr!(fr: "Sécurité", en: "Security"),
             Self::Data => tr!(fr: "Données & export", en: "Data & export"),
@@ -78,7 +82,8 @@ impl AdminSection {
             Self::Overview => tr!(fr: "L'état de la borne en un coup d'œil.", en: "The booth at a glance."),
             Self::Event => tr!(fr: "Planning des événements et déroulé de la séance photo.", en: "Event schedule and how a photo session runs."),
             Self::Printing => tr!(fr: "Imprimante, exemplaires et tirages prévus pour l'événement.", en: "Printer, copies and prints planned for the event."),
-            Self::Camera => tr!(fr: "Appareil photo, fluidité du live et mise en veille.", en: "Camera, live view smoothness and sleep."),
+            Self::Camera => tr!(fr: "Mise au point, lumière et couleurs. L'aperçu montre chaque changement.", en: "Focus, light and colours. The preview shows every change."),
+            Self::Display => tr!(fr: "Langue, fluidité du live et mise en veille.", en: "Language, live view smoothness and sleep."),
             Self::Theme => tr!(fr: "Habillage de la borne : couleurs, logo, cadre d'impression.", en: "The booth's look: colours, logo, print frame."),
             Self::Security => tr!(fr: "Code d'accès à la maintenance.", en: "Maintenance access code."),
             Self::Data => tr!(fr: "Photos enregistrées, exports et assistance à distance.", en: "Saved photos, exports and remote support."),
@@ -664,7 +669,8 @@ impl Kiosk {
         if !self.storage.settings.demo_mode {
             self.camera.send(CameraCommand::Start { provider: self.storage.settings.camera_provider.clone(), index: self.storage.settings.camera_index });
             self.camera.send(CameraCommand::SetFrameRate(self.storage.settings.live_fps));
-            self.camera.send(CameraCommand::SetBrightness(self.storage.settings.brightness));
+            // Written again (with the brightness): the camera's dial may have been turned meanwhile.
+            self.camera.send(CameraCommand::SetTuning(self.storage.settings.camera_controls.clone()));
         }
         self.admin_authorized = false;
         self.admin_saved = None;
@@ -728,6 +734,8 @@ impl Kiosk {
             let style = ui.style_mut();
             if pal.dark { style.visuals = egui::Visuals::dark(); }
             style.visuals.override_text_color = Some(pal.ink);
+            // A finger that drags must not select the texts it crosses.
+            style.interaction.selectable_labels = false;
             style.visuals.window_fill = pal.surface;
             style.visuals.panel_fill = pal.bg;
             style.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, pal.line);
@@ -794,6 +802,7 @@ impl Kiosk {
                     AdminSection::Event => self.page_event(ui, &pal),
                     AdminSection::Printing => self.page_printing(ui, &pal),
                     AdminSection::Camera => self.page_camera(ui, &pal),
+                    AdminSection::Display => self.page_display(ui, &pal),
                     AdminSection::Theme => self.page_theme(ui, &pal),
                     AdminSection::Security => self.page_security(ui, &pal),
                     AdminSection::Data => self.page_data(ui, &pal),
@@ -1524,7 +1533,7 @@ impl Kiosk {
         });
     }
 
-    fn page_camera(&mut self, ui: &mut egui::Ui, pal: &Pal) {
+    fn page_display(&mut self, ui: &mut egui::Ui, pal: &Pal) {
         // Interface language: the computer's (if available) or a fixed one; applied at once.
         let system = crate::i18n::system();
         let mut choice = match self.storage.settings.language { crate::i18n::LanguageSetting::Auto => 0u8, crate::i18n::LanguageSetting::En => 1, crate::i18n::LanguageSetting::Fr => 2 };
@@ -1538,53 +1547,6 @@ impl Kiosk {
             });
         });
         self.storage.settings.language = match choice { 1 => crate::i18n::LanguageSetting::En, 2 => crate::i18n::LanguageSetting::Fr, _ => crate::i18n::LanguageSetting::Auto };
-        card(ui, pal, tr!(fr: "Appareil photo", en: "Camera"), "", |ui| {
-            let hint = if self.device_scan.is_some() { tr!(fr: "Recherche…", en: "Searching…").to_owned() } else { tr!(fr: format!("{} caméra(s) détectée(s)", self.cameras.len()), en: format!("{} camera(s) found", self.cameras.len())) };
-            row(ui, pal, tr!(fr: "Caméra", en: "Camera"), &hint, |ui| {
-                if btn_enabled(ui, pal, self.device_scan.is_none(), tr!(fr: "Actualiser", en: "Refresh"), Btn::Secondary) { self.refresh_devices(ui.ctx()); }
-                egui::ComboBox::from_id_salt("system-camera").width(260.0)
-                    .selected_text(text(self.camera_label(), 15.0, pal.ink))
-                    .show_ui(ui, |ui| {
-                        let settings = &mut self.storage.settings;
-                        for camera in &self.cameras {
-                            let selected = camera.index == settings.camera_index && camera.provider == settings.camera_provider;
-                            if ui.selectable_label(selected, &camera.name).clicked() {
-                                settings.camera_index = camera.index;
-                                settings.camera_provider.clone_from(&camera.provider);
-                            }
-                        }
-                    });
-            });
-            if let Some(info) = self.camera_info_label().filter(|_| !self.storage.settings.demo_mode && !self.camera_lost) {
-                divider(ui, pal);
-                let low = matches!(self.camera_info.power, camera::Power::Battery(level) if level <= 20);
-                ui.label(text(if low { tr!(fr: format!("{info} — batterie faible : branchez l'appareil sur secteur."), en: format!("{info} — low battery: plug the camera into mains power.")) } else { info },
-                    14.0, if low { pal.warn } else { pal.muted }));
-            }
-            if !self.storage.settings.demo_mode {
-                divider(ui, pal);
-                let hint = match &self.brightness_note {
-                    Some(note) => tr!(fr: format!("Non appliquée par l'appareil : {note}"), en: format!("Not applied by the camera: {note}")),
-                    None => tr!(fr: "Plus claires ou plus sombres que la mesure de l'appareil. Appliqué en revenant aux photos.", en: "Brighter or darker than the camera's metering. Applied when going back to the photos.").into(),
-                };
-                row(ui, pal, tr!(fr: "Luminosité des photos", en: "Photo brightness"), &hint, |ui| {
-                    let mut value = i64::from(self.storage.settings.brightness);
-                    if stepper(ui, pal, &mut value, -9, 9, 1, brightness_label) { self.storage.settings.brightness = value as i8; }
-                });
-            }
-            if !self.storage.settings.demo_mode {
-                divider(ui, pal);
-                row(ui, pal, tr!(fr: "Mise au point automatique", en: "Autofocus"),
-                    tr!(fr: "2 s avant la photo. À éviter dans une salle sombre (l'appareil cherche et peut rater). Désactivé : réglez le point une fois sur l'appareil, objectif sur MF.",
-                        en: "2 s before the photo. Avoid in a dark room (the camera hunts and can miss). Off: set the focus once on the camera, lens on MF."), |ui| {
-                    toggle(ui, pal, &mut self.storage.settings.camera_autofocus);
-                });
-            }
-            divider(ui, pal);
-            row(ui, pal, tr!(fr: "Mode démo", en: "Demo mode"), tr!(fr: "Photos de démonstration, sans caméra branchée.", en: "Demo photos, no camera plugged in."), |ui| {
-                toggle(ui, pal, &mut self.storage.settings.demo_mode);
-            });
-        });
         card(ui, pal, tr!(fr: "Live et veille", en: "Live view and sleep"), "", |ui| {
             row(ui, pal, tr!(fr: "Fluidité du live", en: "Live view smoothness"), if self.software_renderer() { tr!(fr: "Sans GPU : 15 à 20 images/s conseillées.", en: "No GPU: 15 to 20 fps advised.") } else { tr!(fr: "30 images/s recommandées.", en: "30 fps recommended.") }, |ui| {
                 step_u8(ui, pal, &mut self.storage.settings.live_fps, (10, 30), 5, |v| tr!(fr: format!("{v} img/s"), en: format!("{v} fps")));

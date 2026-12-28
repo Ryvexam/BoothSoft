@@ -63,6 +63,65 @@ pub fn compensation_code(thirds: i8) -> u32 {
     if t < 0 { 0x100 - code } else { code }
 }
 
+pub const PROP_WHITE_BALANCE: u32 = 0x0000_0106;
+pub const PROP_PICTURE_STYLE: u32 = 0x0000_0114;
+pub const PROP_METERING_MODE: u32 = 0x0000_0403;
+/// Live-view magnification: 1 = whole picture, 5 = x5 (x10 is not honoured by every model).
+pub const PROP_EVF_ZOOM: u32 = 0x0000_0507;
+/// `Evf_AFMode_Live`: one focus point. Face detection forbids the magnified live view.
+pub const EVF_AF_LIVE: u32 = 0x01;
+/// Focus motor (`kEdsCameraCommand_DriveLensEvf`), live view on and lens switch on AF.
+/// Parameter: 1..3 closer (small to large step), 0x8001..0x8003 farther.
+pub const COMMAND_DRIVE_LENS: u32 = 0x0000_0103;
+
+fn lookup(code: u32, table: &[(u32, &'static str)]) -> Option<&'static str> {
+    table.iter().find(|(c, _)| *c == code).map(|(_, label)| *label)
+}
+
+/// « 100 », « 1250 »… `None` for a code without an ISO number (automatic is 0).
+pub fn iso_label(code: u32) -> Option<String> {
+    let offset = code.checked_sub(0x48)?;
+    let stop = offset / 8;
+    if stop > 10 { return None; }
+    let value = match offset % 8 {
+        0 => 100u32 << stop,
+        3 => 125 << stop,
+        5 if stop < 3 => 160 << stop,
+        5 => 1250 << (stop - 3),
+        _ => return None,
+    };
+    Some(value.to_string())
+}
+
+/// « 1/60 s », « 2 s »… (kit reference, Tv table). Bulb has no label: a booth cannot use it.
+pub fn tv_label(code: u32) -> Option<String> {
+    let text = lookup(code, &[
+        (0x10, "30"), (0x13, "25"), (0x14, "20"), (0x15, "20"), (0x18, "15"), (0x1B, "13"), (0x1C, "10"), (0x1D, "10"),
+        (0x20, "8"), (0x23, "6"), (0x24, "6"), (0x25, "5"), (0x28, "4"), (0x2B, "3.2"), (0x2C, "3"), (0x2D, "2.5"),
+        (0x30, "2"), (0x33, "1.6"), (0x34, "1.5"), (0x35, "1.3"), (0x38, "1"), (0x3B, "0.8"), (0x3C, "0.7"), (0x3D, "0.6"),
+        (0x40, "0.5"), (0x43, "0.4"), (0x44, "0.3"), (0x45, "0.3"), (0x48, "1/4"), (0x4B, "1/5"), (0x4C, "1/6"), (0x4D, "1/6"),
+        (0x50, "1/8"), (0x53, "1/10"), (0x54, "1/10"), (0x55, "1/13"), (0x58, "1/15"), (0x5B, "1/20"), (0x5C, "1/20"), (0x5D, "1/25"),
+        (0x60, "1/30"), (0x63, "1/40"), (0x64, "1/45"), (0x65, "1/50"), (0x68, "1/60"), (0x6B, "1/80"), (0x6C, "1/90"), (0x6D, "1/100"),
+        (0x70, "1/125"), (0x73, "1/160"), (0x74, "1/180"), (0x75, "1/200"), (0x78, "1/250"), (0x7B, "1/320"), (0x7C, "1/350"), (0x7D, "1/400"),
+        (0x80, "1/500"), (0x83, "1/640"), (0x84, "1/750"), (0x85, "1/800"), (0x88, "1/1000"), (0x8B, "1/1250"), (0x8C, "1/1500"), (0x8D, "1/1600"),
+        (0x90, "1/2000"), (0x93, "1/2500"), (0x94, "1/3000"), (0x95, "1/3200"), (0x98, "1/4000"), (0x9B, "1/5000"), (0x9C, "1/6000"), (0x9D, "1/6400"), (0xA0, "1/8000"),
+    ])?;
+    Some(format!("{text} s"))
+}
+
+/// « f/5.6 »… (kit reference, Av table).
+pub fn av_label(code: u32) -> Option<String> {
+    let text = lookup(code, &[
+        (0x08, "1"), (0x0B, "1.1"), (0x0C, "1.2"), (0x0D, "1.2"), (0x10, "1.4"), (0x13, "1.6"), (0x14, "1.8"), (0x15, "1.8"),
+        (0x18, "2"), (0x1B, "2.2"), (0x1C, "2.5"), (0x1D, "2.5"), (0x20, "2.8"), (0x23, "3.2"), (0x24, "3.5"), (0x25, "3.5"),
+        (0x28, "4"), (0x2B, "4.5"), (0x2C, "4.5"), (0x2D, "5"), (0x30, "5.6"), (0x33, "6.3"), (0x34, "6.7"), (0x35, "7.1"),
+        (0x38, "8"), (0x3B, "9"), (0x3C, "9.5"), (0x3D, "10"), (0x40, "11"), (0x43, "13"), (0x44, "13"), (0x45, "14"),
+        (0x48, "16"), (0x4B, "18"), (0x4C, "19"), (0x4D, "20"), (0x50, "22"), (0x53, "25"), (0x54, "27"), (0x55, "29"), (0x58, "32"),
+        (0x5B, "36"), (0x5C, "38"), (0x5D, "40"), (0x60, "45"),
+    ])?;
+    Some(format!("f/{text}"))
+}
+
 pub const SAVE_TO_HOST: u32 = 2;
 pub const EVF_OUTPUT_PC: u32 = 2;
 pub const BATTERY_AC: u32 = 0xFFFF_FFFF;
@@ -261,6 +320,15 @@ mod tests {
     fn shutter_codes_follow_the_kit_table() {
         // 1/60, 1/50, 1/40, 1/30, 1/80, 1/100, 1/15, 1/250
         assert_eq!([0, 1, 2, 3, -1, -2, 6, -6].map(super::tv_code), [0x68, 0x65, 0x63, 0x60, 0x6B, 0x6D, 0x58, 0x78]);
+    }
+    #[test]
+    fn labels_follow_the_kit_tables() {
+        assert_eq!([0x48, 0x4B, 0x4D, 0x50, 0x60, 0x65, 0x68, 0x78].map(|c| super::iso_label(c).unwrap_or_default()),
+            ["100", "125", "160", "200", "800", "1250", "1600", "6400"]);
+        assert_eq!([0x00, 0x49, 0x28].map(super::iso_label), [None, None, None]);
+        assert_eq!(super::tv_label(super::TV_BASE).as_deref(), Some("1/60 s"));
+        assert_eq!(super::tv_label(0x0C), None, "bulb");
+        assert_eq!(super::av_label(0x30).as_deref(), Some("f/5.6"));
     }
     #[test]
     fn compensation_codes_match_the_kit_reference() {

@@ -8,6 +8,7 @@
 use image::{RgbImage, RgbaImage};
 use std::{
     sync::{
+        atomic::{AtomicU32, Ordering},
         mpsc::{self, Receiver, Sender, SyncSender},
         Arc, Mutex,
     },
@@ -56,6 +57,52 @@ pub struct SourceStatus {
     pub power: Power,
     /// Size of the photos [`FrameSource::capture`] returns, when it differs from the live view.
     pub photo_size: Option<(u32, u32)>,
+}
+
+/// A setting of the camera itself, adjustable from the maintenance (« Appareil photo »).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Control { Iso, Shutter, Aperture, WhiteBalance, PictureStyle, Metering }
+
+impl Control {
+    pub const ALL: [Self; 6] = [Self::Iso, Self::Shutter, Self::Aperture, Self::WhiteBalance, Self::PictureStyle, Self::Metering];
+
+    /// Key in [`Tuning`] and in the saved settings.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Iso => "iso",
+            Self::Shutter => "shutter",
+            Self::Aperture => "aperture",
+            Self::WhiteBalance => "white_balance",
+            Self::PictureStyle => "picture_style",
+            Self::Metering => "metering",
+        }
+    }
+}
+
+/// Values chosen by the operator, by [`Control::id`], in the source's own codes.
+/// An absent control is left to the camera (or to the source's own automatic rule).
+pub type Tuning = std::collections::BTreeMap<String, u32>;
+
+/// One control as the connected camera offers it right now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ControlState {
+    pub control: Control,
+    /// Value on the camera now, if it says so.
+    pub value: Option<u32>,
+    /// Values it accepts now, with their label; empty when its mode does not allow a choice.
+    pub options: Vec<(u32, String)>,
+}
+
+/// What can be adjusted from the maintenance. Empty for a webcam.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Controls {
+    /// Exposure mode chosen on the camera (its dial), ready to display.
+    pub mode: String,
+    pub items: Vec<ControlState>,
+    /// [`FrameSource::drive_lens`] works.
+    pub lens: bool,
+    /// [`FrameSource::set_zoom`] magnifies the sensor's own picture.
+    pub zoom: bool,
 }
 
 /// An extra kind of camera, added by an operator's own build (`docs/EXTENSIONS.md`):
@@ -133,6 +180,18 @@ pub enum CameraCommand {
     SetFrameRate(u8),
     /// Photo brightness in thirds of a stop; applied now and at every (re)connection.
     SetBrightness(i8),
+    /// Camera settings chosen in maintenance; applied now and at every (re)connection.
+    SetTuning(Tuning),
+    /// Maintenance's camera page is open: every live frame is displayed and measured
+    /// ([`CameraWorker::sharpness`]), and the camera's settings are read again every 2 s.
+    FocusAid(bool),
+    /// Magnified live view, to judge the focus.
+    Zoom(bool),
+    /// One small focus step (see [`FrameSource::drive_lens`]).
+    DriveLens(i8),
+    /// Focus slider held: keep moving the lens, -4..=4 (negative: closer), 0 stops. Must be
+    /// repeated while held: the lens stops by itself after [`LENS_HOLD`] without news.
+    LensSpeed(i8),
     /// Guest book chosen: the best moving picture the camera has, up to 60 FPS
     /// ([`FrameSource::set_video`]). `false`: back to the photo settings.
     SetVideo(bool),
@@ -160,6 +219,12 @@ pub enum CameraEvent {
     Info(SourceStatus),
     /// Result of the last brightness request (`Err`: why the camera cannot apply it).
     Brightness(Result<(), String>),
+    /// Settings the camera offers, with their current values.
+    Controls(Controls),
+    /// Result of the last `SetTuning` (`Err`: the settings it could not apply).
+    Tuned(Result<(), String>),
+    /// Result of the last lens movement.
+    Lens(Result<(), String>),
     /// Someone is in front of the camera: wakes the booth from sleep, and keeps
     /// it awake while guests move around without touching the screen.
     Motion,
@@ -197,21 +262,55 @@ pub struct CameraWorker {
     pub rx: Receiver<CameraEvent>,
     latest: PreviewSlot,
     recycle: SyncSender<RgbaImage>,
+    sharpness: Arc<AtomicU32>,
+}
+
+/// The lens stops when the slider has not been heard of for this long (frozen screen, lost touch).
+const LENS_HOLD: Duration = Duration::from_millis(400);
+/// The camera page reads the camera's settings again this often (its dial may have turned).
+const CONTROLS_PERIOD: Duration = Duration::from_secs(2);
+
+/// Lens step and pause between two steps for a slider speed of 1..=4.
+fn lens_pace(speed: i8) -> (i8, Duration) {
+    let (step, pause) = match speed.unsigned_abs() { 0 | 1 => (1, 250), 2 => (1, 90), 3 => (2, 120), _ => (3, 160) };
+    (step * speed.signum(), Duration::from_millis(pause))
+}
+
+/// Sharpness of the middle of a live frame: mean contrast between close pixels, relative
+/// to the brightness. Only comparable between frames of the same scene.
+fn frame_sharpness(frame: &RgbaImage) -> f32 {
+    let (width, height) = (frame.width() as usize, frame.height() as usize);
+    let (x0, x1, y0, y1) = (width / 4, width * 3 / 4, height / 4, height * 3 / 4);
+    let raw = frame.as_raw();
+    let (mut contrast, mut light, mut count) = (0u64, 0u64, 0u64);
+    for y in (y0..y1).step_by(2) {
+        let line = &raw[y * width * 4..(y + 1) * width * 4];
+        for x in (x0..x1.saturating_sub(2)).step_by(2) {
+            let (a, b) = (line[x * 4 + 1], line[(x + 2) * 4 + 1]);
+            contrast += u64::from(a.abs_diff(b)).pow(2);
+            light += u64::from(a);
+            count += 1;
+        }
+    }
+    if count == 0 { return 0.0; }
+    (contrast as f32 / count as f32).sqrt() / (light as f32 / count as f32 + 8.0)
 }
 
 impl CameraWorker {
     /// `wake_ui` may be called from the camera thread; it must be thread-safe.
     pub fn new(wake_ui: WakeUi, providers: Providers) -> Self {
         let (tx, commands) = mpsc::channel();
-        let (events, rx) = mpsc::sync_channel(4);
+        let (events, rx) = mpsc::sync_channel(16);
         let latest = Arc::new(Mutex::new(None));
         let preview = Arc::clone(&latest);
+        let sharpness = Arc::new(AtomicU32::new(0));
+        let measured = Arc::clone(&sharpness);
         // Bounded: at most a few spare buffers wait; extra ones are simply freed.
         let (recycle, recycled) = mpsc::sync_channel(3);
         thread::Builder::new().name("bs-camera".into())
-            .spawn(move || camera_loop(commands, events, preview, recycled, wake_ui, providers))
+            .spawn(move || camera_loop(commands, events, preview, recycled, wake_ui, providers, measured))
             .expect("spawn camera thread");
-        Self { tx, rx, latest, recycle }
+        Self { tx, rx, latest, recycle, sharpness }
     }
 
     /// Hand a displayed preview buffer back to the camera thread. Steady-state
@@ -220,6 +319,9 @@ impl CameraWorker {
     pub fn recycler(&self) -> SyncSender<RgbaImage> {
         self.recycle.clone()
     }
+
+    /// Sharpness of the last live frame (0 = nothing to see), measured while `FocusAid` is on.
+    pub fn sharpness(&self) -> f32 { f32::from_bits(self.sharpness.load(Ordering::Relaxed)) }
 
     pub fn send(&self, command: CameraCommand) {
         let _ = self.tx.send(command);
@@ -291,6 +393,17 @@ pub trait FrameSource {
     fn set_brightness(&mut self, thirds: i8) -> Result<(), String> {
         if thirds == 0 { Ok(()) } else { Err("not adjustable on this camera".into()) }
     }
+
+    /// Settings of the camera the operator can change, as they are now.
+    fn controls(&mut self) -> Controls { Controls::default() }
+    /// Applies the operator's settings; a control absent from `tuning` goes back to its
+    /// default. [`set_brightness`](Self::set_brightness) is always called after it.
+    /// `Err` names what could not be applied.
+    fn set_tuning(&mut self, _tuning: &Tuning) -> Result<(), String> { Ok(()) }
+    /// Magnifies the live view (focus check); the photos are not affected.
+    fn set_zoom(&mut self, _on: bool) {}
+    /// Moves the focus by one step: 1 small, 2 medium, 3 large; negative towards the camera.
+    fn drive_lens(&mut self, _step: i8) -> Result<(), String> { Err("not adjustable on this camera".into()) }
 
     /// The photo is about to be taken (sent ~2 s before it, during the countdown):
     /// focus on the guests now. Must not block (the live view goes on). Default: nothing
@@ -722,7 +835,7 @@ fn open_source(providers: &[Box<dyn CameraProvider>], provider: &str, index: u32
 }
 
 fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent>, preview: PreviewSlot,
-               recycled: Receiver<RgbaImage>, wake: WakeUi, providers: Providers) {
+               recycled: Receiver<RgbaImage>, wake: WakeUi, providers: Providers, sharpness: Arc<AtomicU32>) {
     #[cfg(target_os = "macos")]
     nokhwa::nokhwa_initialize(|_| {});
 
@@ -758,6 +871,13 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
     let mut keep_alive_at: Option<Instant> = None;
     let mut info = SourceStatus::default();
     let mut brightness = 0i8;
+    // Maintenance's camera page: settings, measured live view, focus slider.
+    let mut tuning = Tuning::new();
+    let mut aid = false;
+    let mut controls_at: Option<Instant> = None;
+    let mut controls = Controls::default();
+    let mut lens: Option<(i8, Instant)> = None;
+    let mut next_step = Instant::now();
     // Small grey image for presence detection while asleep (reused).
     let mut luma = Vec::new();
     loop {
@@ -768,7 +888,7 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
             else if camera.is_none() && wanted.is_some() && lost_since.is_some() { Some(next_retry) }
             else { None };
         if camera.is_some() {
-            for at in [idle_at, keep_alive_at].into_iter().flatten() { deadline = Some(deadline.map_or(at, |d| d.min(at))); }
+            for at in [idle_at, keep_alive_at, controls_at, lens.map(|_| next_step)].into_iter().flatten() { deadline = Some(deadline.map_or(at, |d| d.min(at))); }
         }
         let command = match deadline {
             // At 60 FPS the channel's wait is too coarse on Windows (≈ 15 ms steps).
@@ -827,8 +947,13 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
                     publish_status(&events, CameraEvent::Connected, &wake);
                     publish_status(&events, CameraEvent::Info(info.clone()), &wake);
                     if let Some(device) = camera.as_mut() {
+                        publish_status(&events, CameraEvent::Tuned(device.set_tuning(&tuning)), &wake);
                         publish_status(&events, CameraEvent::Brightness(device.set_brightness(brightness)), &wake);
+                        controls = device.controls();
+                        publish_status(&events, CameraEvent::Controls(controls.clone()), &wake);
                     }
+                    lens = None;
+                    controls_at = aid.then(|| Instant::now() + CONTROLS_PERIOD);
                 }
                 Err(error) => {
                     // Only the first failure is reported; later attempts stay silent (no UI wake-up).
@@ -895,6 +1020,35 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
                     publish_status(&events, CameraEvent::Brightness(device.set_brightness(brightness)), &wake);
                 }
             }
+            Ok(CameraCommand::SetTuning(chosen)) => {
+                tuning = chosen;
+                if let Some(device) = camera.as_mut() {
+                    publish_status(&events, CameraEvent::Tuned(device.set_tuning(&tuning)), &wake);
+                    publish_status(&events, CameraEvent::Brightness(device.set_brightness(brightness)), &wake);
+                    controls = device.controls();
+                    publish_status(&events, CameraEvent::Controls(controls.clone()), &wake);
+                }
+            }
+            Ok(CameraCommand::FocusAid(on)) => {
+                aid = on;
+                lens = None;
+                sharpness.store(0, Ordering::Relaxed);
+                // The page starts from nothing: send it the settings even if unchanged.
+                controls = Controls::default();
+                controls_at = on.then(Instant::now);
+            }
+            Ok(CameraCommand::Zoom(on)) => {
+                if let Some(device) = camera.as_mut().filter(|_| !resting) { device.set_zoom(on); }
+            }
+            Ok(CameraCommand::DriveLens(step)) => {
+                if let Some(device) = camera.as_mut() {
+                    publish_status(&events, CameraEvent::Lens(device.drive_lens(step.clamp(-3, 3))), &wake);
+                }
+            }
+            Ok(CameraCommand::LensSpeed(speed)) => {
+                if lens.is_none() { next_step = Instant::now(); }
+                lens = (speed != 0).then(|| (speed.clamp(-4, 4), Instant::now() + LENS_HOLD));
+            }
             Ok(CameraCommand::SetFrameRate(fps)) => {
                 interval = Duration::from_millis(1_000 / u64::from(fps.clamp(10, 30)));
             }
@@ -949,6 +1103,23 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
             if idle_at.is_some_and(|at| now >= at) {
                 idle_at = None;
                 resting = device.set_idle(true);
+            }
+            if lens.is_some_and(|(_, until)| now >= until) { lens = None; }
+            if let Some((speed, _)) = lens.filter(|_| now >= next_step) {
+                let (step, pause) = lens_pace(speed);
+                let moved = device.drive_lens(step);
+                // Refused (end of the lens, switch on MF): said once, until the slider moves again.
+                if moved.is_err() { lens = None; }
+                publish_status(&events, CameraEvent::Lens(moved), &wake);
+                next_step = Instant::now() + pause;
+            }
+            if controls_at.is_some_and(|at| now >= at) {
+                let seen = device.controls();
+                if seen != controls {
+                    controls = seen;
+                    publish_status(&events, CameraEvent::Controls(controls.clone()), &wake);
+                }
+                controls_at = aid.then(|| Instant::now() + CONTROLS_PERIOD);
             }
             if keep_alive_at.is_some_and(|at| now >= at) {
                 device.keep_alive();
@@ -1029,7 +1200,9 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
                     last_presence = now;
                     publish_status(&events, CameraEvent::Motion, &wake);
                 }
-                if gate.should_show(&frame, now) {
+                if aid { sharpness.store(frame_sharpness(&frame).to_bits(), Ordering::Relaxed); }
+                // A change of focus hardly moves the gate's averages: with the aid on, show everything.
+                if aid || gate.should_show(&frame, now) {
                     // Full sensor resolution goes to the GPU, which scales for free.
                     spare = publish_preview(&preview, frame, &wake);
                 } else {

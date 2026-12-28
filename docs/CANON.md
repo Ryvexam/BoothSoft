@@ -22,9 +22,26 @@ jamais à ces fichiers.
 - **Livre d'or vidéo** : les images de la visée, au rythme de l'appareil (29,97 img/s sur le
   2000D d'après Canon). Le 720p à 50/60 img/s du 2000D n'existe que dans ses propres films,
   enregistrés sur sa carte mémoire : BoothSoft ne les utilise pas.
-- **Mise au point** : par défaut, celle réglée **une fois sur l'appareil** (objectif sur
-  **MF** : faire le point sur une personne à la place des invités, puis passer en MF). En
-  option (Maintenance › Caméra › « Mise au point automatique », désactivée par défaut) :
+- **Page « Appareil photo »** (Maintenance) : aperçu en direct non inversé, et tout ce qui suit.
+  Un changement part tout de suite dans l'appareil et se voit dans l'aperçu ; « Enregistrer »
+  le garde (il est réappliqué à chaque connexion), « Annuler » remet les valeurs enregistrées.
+- **Mise au point** : elle se fait **une fois**, depuis la borne, objectif sur **AF** : placer
+  une personne à la place des invités, ouvrir la loupe, puis faire glisser le slider (« Plus
+  près » / « Plus loin »). Le kit de Canon déplace l'objectif mais ne donne jamais sa position :
+  le slider règle donc le sens et la vitesse (4 de chaque côté), et revient au centre quand on
+  le lâche ; les boutons avancent d'un cran fin. La barre « Netteté » compare l'image au plus
+  net vu depuis l'ouverture de la page. Le point n'est pas enregistré par BoothSoft : il reste
+  dans l'objectif tant que personne n'y touche. Il n'est pas refait au déclenchement. On peut
+  aussi le faire à la main, objectif sur **MF** : le slider ne peut alors rien déplacer.
+- **Loupe** : l'appareil agrandit lui-même le centre du live (×5). La détection des visages
+  l'interdit : BoothSoft passe en point unique le temps de la loupe, puis remet le mode d'avant.
+- **Photo test** : une vraie photo, à voir en entier ou à 100 %, ni enregistrée ni imprimée.
+  C'est elle qui montre le rendu exact (grain, couleurs, flou de bougé).
+- **ISO, vitesse, ouverture, mesure de la lumière, balance des blancs, style d'image** : la page
+  propose les valeurs que l'appareil accepte à cet instant. « Par défaut » rend la main à
+  l'appareil (ou à la règle de BoothSoft en mode M, ci-dessous). La vitesse et l'ouverture
+  demandent la molette sur **M** (ou Tv / Av pour l'une des deux).
+- **Autofocus à chaque photo**, en option (Maintenance › Appareil photo › « Mise au point automatique », désactivée par défaut) :
   autofocus live sur les visages (mode réglé sur l'appareil au premier autofocus seulement, jamais quand l'option est désactivée) lancé 2 s avant la photo, arrêté 1,5 s plus tard, photo
   prise sans refaire le point. Dans une salle sombre (ISO 1600 et plus), l'autofocus live du
   2000D cherche et peut laisser la photo floue : le garder désactivé.
@@ -32,9 +49,9 @@ jamais à ces fichiers.
 - **Netteté** : en salle sombre l'ISO monte (1250+) et le lissage anti-bruit de l'appareil
   adoucit les détails. Éclairer la scène et régler « Réduction du bruit en ISO élevé » sur
   *Faible* dans le menu de l'appareil.
-- **Luminosité** (Maintenance › Caméra, en tiers de diaphragme) :
+- **Luminosité** (Maintenance › Appareil photo, en tiers de diaphragme) :
   - molette sur **P, Tv ou Av** : correction d'exposition ;
-  - molette sur **M** : BoothSoft règle lui-même ouverture maximale, ISO auto et vitesse
+  - molette sur **M**, vitesse et ouverture « Par défaut » : BoothSoft règle lui-même ouverture maximale, ISO auto et vitesse
     1/60 s décalée de la luminosité (+1 = 1/50 s, +3 = 1/30 s) ;
   - mode automatique (scène, A+) : non réglable, la raison s'affiche.
 - **Veille** : l'appareil est maintenu éveillé toutes les 20 s, son arrêt automatique est
@@ -48,5 +65,5 @@ jamais à ces fichiers.
 ## Réglages à faire une fois sur l'appareil
 
 Qualité **JPEG** (pas RAW), **arrêt automatique désactivé** (le plus sûr), Wi-Fi désactivé,
-rotation automatique désactivée, alimentation secteur conseillée, mise au point faite
-une fois (objectif sur MF).
+rotation automatique désactivée, alimentation secteur conseillée, molette sur M, objectif
+sur AF (mise au point depuis la borne).

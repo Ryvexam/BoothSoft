@@ -4,7 +4,7 @@ Statut : **anglais et français faits (15/11/2026)** ; espagnol et chinois à fa
 
 > **Réalisé.** `src/i18n.rs` : `Lang { En, Fr }`, réglage `Settings::language`
 > (`auto` par défaut = langue de l'ordinateur si elle est connue, sinon anglais ;
-> ou `en` / `fr` fixés en maintenance, Caméra & écran › Langue, appliqué tout de suite).
+> ou `en` / `fr` fixés en maintenance, Écran & veille › Langue, appliqué tout de suite).
 > Détection : `GetUserDefaultLocaleName` (Windows), `defaults read -g AppleLanguages`
 > puis `LANG` (macOS), `LANGUAGE` / `LC_ALL` / `LC_MESSAGES` / `LANG` (Linux) ;
 > `BOOTHSOFT_LANG=fr` force une langue (tests). Écart volontaire avec D1 : au lieu d'une
@@ -210,7 +210,7 @@ ne sont pas traduites. Seule la variable `{date}` suit la langue de la borne.
 
 ### 7.1 Maintenance
 
-Nouvelle carte **Langue** dans Caméra & écran (ou une page « Général » si elle existe) :
+Nouvelle carte **Langue** dans Écran & veille (ou une page « Général » si elle existe) :
 
 | Réglage | Composant | Détail |
 | --- | --- | --- |

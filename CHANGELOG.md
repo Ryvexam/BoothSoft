@@ -1,5 +1,17 @@
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-28
+
+### Added
+- Maintenance › « Appareil photo », a whole page for the camera, with a live preview: focus slider (closer / farther, faster away from the centre) and fine-step buttons, sharpness gauge, magnifier, autofocus once, and a test photo to see whole or at 100 %, neither saved nor printed.
+- Canon EOS: ISO, shutter speed, aperture, metering, white balance and picture style can be chosen from the booth among the values the camera accepts. They show at once in the preview, are kept with « Enregistrer », applied again at every connection, and « Par défaut » gives them back to the camera.
+- `scripts/canon/fake_edsdk.c`: a stand-in for Canon's kit, to exercise the Canon code on Linux without a camera.
+
+### Changed
+- « Caméra & écran » is split: the camera has its own page, language, live view and sleep are in « Écran & veille ».
+- Photo brightness now reaches the camera at once instead of when going back to the photos.
+- Dragging a finger in maintenance no longer selects the texts it crosses.
+
 ## [0.36.0] - 2026-12-28
 
 ### Added

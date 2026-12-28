@@ -86,7 +86,7 @@ actually needs: **a booth that powers on and works alone for a whole evening**.
 </table>
 
 **Cameras**: USB webcams on every platform, and **Canon EOS** over USB (live view,
-full-resolution photos, focus during the countdown) through Canon's own kit loaded at
+full-resolution photos, focus, ISO, speed, aperture and colours set from the booth) through Canon's own kit loaded at
 run time — see [`docs/CANON.md`](docs/CANON.md). **Printers**: any printer installed on
 the system; designed for 4×6 dye-sublimation printers (DNP and similar).
 

@@ -238,6 +238,8 @@ pub struct Kiosk {
     camera_info: camera::SourceStatus,
     /// Why the camera could not apply the brightness setting, if it could not.
     brightness_note: Option<String>,
+    /// Maintenance › « Appareil photo »: preview, focus, test photo.
+    camera_page: admin::CameraPage,
     upload: admin::UploadAdmin,
     shop: admin::ShopAdmin,
     /// « Mettre à jour » (maintenance) and where it looks.
@@ -302,10 +304,13 @@ impl Kiosk {
         let status = startup_warning.unwrap_or_else(|| format!("Data: {}", storage.root.display()));
         let theme_choice = theme::active().map_or_else(|| "default".to_owned(), |theme| theme.id.clone());
         ui::install_fonts(&cc.egui_ctx);
+        // Known before the camera opens: applied once, at the connection.
+        camera.send(CameraCommand::SetBrightness(storage.settings.brightness));
+        camera.send(CameraCommand::SetTuning(storage.settings.camera_controls.clone()));
+        let camera_page = admin::CameraPage::new(&storage.settings);
         if !storage.settings.demo_mode {
             camera.send(CameraCommand::Start { provider: storage.settings.camera_provider.clone(), index: storage.settings.camera_index });
             camera.send(CameraCommand::SetFrameRate(storage.settings.live_fps));
-            camera.send(CameraCommand::SetBrightness(storage.settings.brightness));
         }
         Self {
             storage, themes_root, installed_themes: Vec::new(), theme_choice,
@@ -325,7 +330,7 @@ impl Kiosk {
             failed_pin_attempts: 0, pin_blocked_until: None,
             active_filter: PhotoFilter::Original, preview_filtered: None,
             frames: [None, None], silhouettes: [None, None], frame_path_loaded: String::new(), frame_checked: Instant::now(), event_cache: std::cell::RefCell::new(None), guest_portrait: false,
-            art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, photos: None, event_export: None, guest_mode: GuestMode::Photo, video_mode: false, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), brightness_note: None, upload: admin::UploadAdmin::default(), shop: admin::ShopAdmin::default(), update: admin::UpdateAdmin::default(), keyboard: admin::TouchKeyboard::default(), update_channel, update_confirmed: false, autostart: None,
+            art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, photos: None, event_export: None, guest_mode: GuestMode::Photo, video_mode: false, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), brightness_note: None, camera_page, upload: admin::UploadAdmin::default(), shop: admin::ShopAdmin::default(), update: admin::UpdateAdmin::default(), keyboard: admin::TouchKeyboard::default(), update_channel, update_confirmed: false, autostart: None,
             admin_taps: (0, Instant::now()), notice: None, review_title: 0,
             live: None, live_checked: false, fullscreen_check: (Instant::now() + Duration::from_millis(800), 0, 0), numeral: ui::BigNumeral::default(), renderer: String::new(),
         }
@@ -335,7 +340,10 @@ impl Kiosk {
         // Full-resolution captures and statuses are independent of preview traffic.
         while let Ok(event) = self.camera.rx.try_recv() {
             match event {
-                CameraEvent::Captured(image) => self.accept_capture(ctx, image),
+                CameraEvent::Captured(image) => if let Some(image) = self.camera_page.take_test(ctx, image) { self.accept_capture(ctx, image) },
+                CameraEvent::Controls(controls) => self.camera_page.on_controls(controls),
+                CameraEvent::Tuned(result) => self.camera_page.on_tuned(result),
+                CameraEvent::Lens(result) => self.camera_page.on_lens(result),
                 CameraEvent::Motion => match self.screen {
                     Screen::Welcome if self.storage.settings.wake_on_motion => self.enter_ready(),
                     // Guests moving in front of the live view count as activity.
@@ -349,10 +357,12 @@ impl Kiosk {
                     self.brightness_note = result.err();
                 }
                 CameraEvent::Error(error) => {
+                    self.camera_page.on_error(&error);
                     self.status = format!("Camera error: {error}");
                     if self.capture_pending.is_some() { self.capture_pending = None; self.screen = Screen::Error; }
                 },
                 CameraEvent::Lost(error) => {
+                    self.camera_page.on_error(&error);
                     self.status = format!("Camera lost: {error}");
                     self.camera_lost = true;
                     self.guest_mode = GuestMode::Photo;
@@ -367,19 +377,20 @@ impl Kiosk {
                 }
                 CameraEvent::Connected => {
                     self.camera_lost = false;
+                    self.camera_page.on_connected();
                     self.camera_kick = None;
                     if self.screen == Screen::Error { self.error_since = None; self.finish_session(); }
                 }
             }
         }
         // Guest book chosen: smoother live view, from the choice to the end of the message.
-        let video = self.guest_mode == GuestMode::GuestBook;
+        let video = self.guest_mode == GuestMode::GuestBook && self.screen != Screen::Admin;
         if video != self.video_mode {
             self.video_mode = video;
             self.camera.send(CameraCommand::SetVideo(video));
         }
         if let Some(preview) = self.camera.take_preview() {
-            let shown = !self.storage.settings.demo_mode && matches!(self.screen, Screen::Ready | Screen::Countdown | Screen::MicCheck | Screen::Recording);
+            let shown = !self.storage.settings.demo_mode && (self.camera_page.showing_live() || matches!(self.screen, Screen::Ready | Screen::Countdown | Screen::MicCheck | Screen::Recording));
             match self.live.as_mut() {
                 // GPU path: the full frame is uploaded as-is; filter, crop and mirror happen in the shader.
                 Some(live) if shown => live.submit(preview),
@@ -388,7 +399,7 @@ impl Kiosk {
                     let rgb = image::DynamicImage::ImageRgba8(preview.clone()).into_rgb8();
                     let mut small = compositor::fit_within(&rgb, camera::PREVIEW_WIDTH);
                     let image = small.get_or_insert(rgb);
-                    effects::apply_in_place(image, self.active_filter);
+                    if !self.camera_page.showing_live() { effects::apply_in_place(image, self.active_filter); }
                     update_texture(ctx, &mut self.preview_filtered, "live-filtered", image);
                     let _ = self.camera.recycler().try_send(preview);
                 }
@@ -1888,6 +1899,7 @@ impl eframe::App for Kiosk {
         // A language change in maintenance applies at once (cached system language).
         crate::i18n::set(self.storage.settings.language.resolve());
         self.scheduled_restart();
+        self.sync_camera();
         self.process_camera(ctx);
         self.process_photo_results(ctx);
         self.process_theme_import();
