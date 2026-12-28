@@ -36,6 +36,7 @@ pub mod printer;
 pub mod printer_status;
 pub mod paper;
 pub mod usb_backup;
+pub mod shop_orders;
 pub mod storage;
 pub mod theme;
 pub mod theme_config;

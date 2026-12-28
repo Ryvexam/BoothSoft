@@ -123,6 +123,30 @@
         }
       }
     },
+    "invariant.shop_read_only": {
+      "verifier_symbols": {
+        "crate::model::theme_setting_tests::the_shop_and_the_website_never_remove_each_other_s_events": {
+          "file": "src/model.rs",
+          "signature_hash": "f7d05595a8d4e637f9bad0685d6891a6f0c783130eb51b58a73658eb030df092",
+          "body_hash": "43abb3c512c40739e28fb4eaa11120b0df35e07ba40e939fec387a13c392a77f"
+        },
+        "crate::shop_orders::tests::a_failed_page_gives_no_partial_list": {
+          "file": "src/shop_orders.rs",
+          "signature_hash": "49945175486b66b54e727762c6ede034c60a95e8de15511d2530270e1e171d29",
+          "body_hash": "d690246003674ee708f9e273bd8a2a82a86745b0deeef42ad2224d5eecf7e806"
+        },
+        "crate::shop_orders::tests::shopify_without_the_right_to_older_orders_changes_nothing": {
+          "file": "src/shop_orders.rs",
+          "signature_hash": "21b6e307053c61e9286c8a9289e909d3c2fa32d192ef4fb9b64d0f0719bdcd3d",
+          "body_hash": "19ea7acb3516d3b14d6e8b57af264b1a9b3ec98ec4e0bf2da6794beed238534b"
+        },
+        "crate::shop_orders::tests::the_shop_key_only_goes_to_its_own_shop": {
+          "file": "src/shop_orders.rs",
+          "signature_hash": "807bd4d7772ced44ba4fd35ae071640cd0567a69e6679f16c6ac870d586861d4",
+          "body_hash": "242c5b21393c42ec824fac631afc399dba1c0ad3217ca4687897cedf817fbb9c"
+        }
+      }
+    },
     "invariant.signed_updates_with_rollback": {
       "verifier_symbols": {
         "crate::update::tests::install_keeps_the_old_files_and_rolls_back_after_three_failed_starts": {

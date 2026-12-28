@@ -29,11 +29,13 @@ Sont concernés en particulier :
 
 ## Ce que le projet garantit déjà
 
-- Aucun port ouvert, aucune télémétrie. Une seule connexion réseau possible : l'envoi
+- Aucun port ouvert, aucune télémétrie. Trois connexions réseau possibles, à la main : l'envoi
   d'un événement au site de l'exploitant, désactivé par défaut, déclenché à la main en
   maintenance, en HTTPS, avec une clé de borne et un code à usage unique
   (`docs/specs/GALLERY_UPLOAD.md`). La clé est stockée dans `BoothSoft/upload-key`.
-  Seconde connexion possible, elle aussi à la main : « Mettre à jour » en maintenance
+  Lecture des commandes de la boutique en ligne de l'exploitant : désactivée par défaut, à la
+  main, sans rien y écrire (`docs/specs/SHOP_ORDERS.md`). Clé dans `BoothSoft/shop-key`.
+  Dernière connexion possible, elle aussi à la main : « Mettre à jour » en maintenance
   (`docs/specs/UPDATES.md`). Un ZIP n'est installé que si sa signature Ed25519
   correspond à la clé compilée dans le programme ; l'ancienne version revient seule
   si la nouvelle ne démarre pas.

@@ -221,26 +221,8 @@ impl Kiosk {
             self.status = match result {
                 Err(failure) => tr!(fr: format!("Synchronisation impossible : {failure}"), en: format!("Sync failed: {failure}")),
                 Ok((site, frames, refused)) => {
-                    let now = chrono::Local::now().naive_local();
-                    // The event chosen by hand stays chosen when the site moves or renames it.
-                    let active = self.storage.settings.active_event.clone();
-                    let active_ref = self.storage.settings.events.iter().find(|e| !active.is_empty() && e.folder() == active).map(|e| e.reference.clone()).filter(|r| !r.is_empty());
-                    let report = crate::model::merge_site_events(&mut self.storage.settings.events, &site, now);
-                    if let Some(event) = active_ref.and_then(|r| self.storage.settings.events.iter().find(|e| e.reference == r)) {
-                        self.storage.settings.active_event = event.folder();
-                    }
-                    self.frame_path_loaded.clear();
                     self.storage.settings.site_synced_at = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
-                    // Frames of bookings that left the planning (cancelled, moved to another booth).
-                    for reference in &report.gone {
-                        if let Some(dir) = upload::event_frame_file(&self.storage.root, reference, false).and_then(|p| p.parent().map(std::path::Path::to_path_buf)) {
-                            let _ = std::fs::remove_dir_all(dir);
-                        }
-                    }
-                    // Saved at once: a sync must not be lost by leaving maintenance without saving.
-                    // (A renamed booking's photos and quota follow at that moment.)
-                    let saved = self.save_admin_settings(ui.ctx());
-                    let quotas = self.apply_synced_quotas(&report.quotas);
+                    let (report, saved, quotas) = self.apply_bookings(ui.ctx(), &site, |reference| !crate::shop_orders::is_shop_reference(reference));
                     crate::log::info(format!("Site sync: {} bookings, {} added, {} updated, {} removed, {} frame file(s) updated, {} quota(s) set, saved {saved}, refused [{}]", site.len(), report.added, report.updated, report.removed, frames, quotas, refused.join(" | ")));
                     let mut message = tr!(fr: format!("Synchronisé : {} location(s), {} ajoutée(s), {} mise(s) à jour, {} retirée(s), {} cadre(s) téléchargé(s), {} quota(s) de tirages réglé(s).", site.len(), report.added, report.updated, report.removed, frames, quotas),
                         en: format!("Synced: {} booking(s), {} added, {} updated, {} removed, {} frame(s) downloaded, {} print quota(s) set.", site.len(), report.added, report.updated, report.removed, frames, quotas));
@@ -251,6 +233,8 @@ impl Kiosk {
             };
         }
         let ready = self.upload_ready();
+        // A shop and no website: only the shop's button.
+        if !ready && self.storage.settings.shop_kind != crate::shop_orders::ShopKind::None { return; }
         let syncing = self.upload.sync.is_some();
         let label = if syncing { tr!(fr: "Synchronisation…", en: "Syncing…") } else { tr!(fr: "⟳  Synchroniser avec le site", en: "⟳  Sync with the website") };
         if btn_enabled(ui, pal, ready && !syncing, label, Btn::Secondary) {
@@ -282,6 +266,31 @@ impl Kiosk {
         } else {
             ui.label(text(tr!(fr: "Jamais synchronisé avec le site.", en: "Never synced with the website."), 13.0, pal.muted));
         }
+    }
+
+    /// Bookings of the website or of the shop into the planning, saved at once: a sync must
+    /// not be lost by leaving maintenance without saving. Returns what changed, whether it was
+    /// saved, and the number of print quotas set.
+    pub(super) fn apply_bookings(&mut self, ctx: &egui::Context, bookings: &[crate::model::SiteEvent], from_source: impl Fn(&str) -> bool) -> (crate::model::SyncReport, bool, usize) {
+        let now = chrono::Local::now().naive_local();
+        // The event chosen by hand stays chosen when the site moves or renames it.
+        let active = self.storage.settings.active_event.clone();
+        let active_ref = self.storage.settings.events.iter().find(|e| !active.is_empty() && e.folder() == active).map(|e| e.reference.clone()).filter(|r| !r.is_empty());
+        let report = crate::model::merge_site_events(&mut self.storage.settings.events, bookings, now, from_source);
+        if let Some(event) = active_ref.and_then(|r| self.storage.settings.events.iter().find(|e| e.reference == r)) {
+            self.storage.settings.active_event = event.folder();
+        }
+        self.frame_path_loaded.clear();
+        // Frames of bookings that left the planning (cancelled, moved to another booth).
+        for reference in &report.gone {
+            if let Some(dir) = upload::event_frame_file(&self.storage.root, reference, false).and_then(|p| p.parent().map(std::path::Path::to_path_buf)) {
+                let _ = std::fs::remove_dir_all(dir);
+            }
+        }
+        // (A renamed booking's photos and quota follow at that moment.)
+        let saved = self.save_admin_settings(ctx);
+        let quotas = self.apply_synced_quotas(&report.quotas);
+        (report, saved, quotas)
     }
 
     /// Prints sold on the website become the event's print quota. A quota changed by hand on
@@ -795,7 +804,7 @@ mod tests {
         let mut planning = Vec::new();
         let site: Vec<_> = events.iter().map(|(e, _)| e.clone()).collect();
         let now = chrono::Local::now().naive_local();
-        let report = crate::model::merge_site_events(&mut planning, &site, now);
+        let report = crate::model::merge_site_events(&mut planning, &site, now, |_| true);
         assert_eq!(report.added, events.len());
         let mut framed = 0;
         for (event, links) in &events {
@@ -815,7 +824,7 @@ mod tests {
             println!("{} · {} · {} → {} · prints {:?} · guest book {:?} · frames {:?}", event.reference, event.name, event.start_date, event.end_date, event.prints, event.guestbook, present);
         }
         assert!(framed > 0, "at least one booking has a chosen frame");
-        assert_eq!(crate::model::merge_site_events(&mut planning, &site, now).updated, 0);
+        assert_eq!(crate::model::merge_site_events(&mut planning, &site, now, |_| true).updated, 0);
         // A wrong key is refused with the website's own message.
         let refused = upload::site_events(&Server::new(&url, &format!("bsk_{}", "x".repeat(43))).unwrap()).unwrap_err();
         assert_eq!(refused.code, 401);

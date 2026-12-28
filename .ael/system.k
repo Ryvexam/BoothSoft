@@ -190,20 +190,20 @@ impl.Bind(ref.component("guestbook")) {
 
 ael.Component("network") {
     title = "The only network exits"
-    statement = "Sending an event's ZIP to the operator's own website and downloading its frames and planning (by hand, off by default), and signed one-button updates."
+    statement = "Sending an event's ZIP to the operator's own website and downloading its frames and planning, reading the paid orders of the operator's online shop (both by hand, off by default), and signed one-button updates."
     uses = [
         ael.Use(ref.component("app")) { purpose = "Log lines." }
         ael.Use(ref.component("storage")) { purpose = "Event folders to zip." }
-        ael.Use(ref.component("ureq")) { purpose = "HTTPS requests to the operator site and the update server." }
+        ael.Use(ref.component("ureq")) { purpose = "HTTPS requests to the operator site, the operator's online shop and the update server." }
     ]
     forbids = [
         ael.Forbid(ref.component("guest_ui")) { reason = "AGENTS.md rule 3: engine modules run on worker threads and are tested without a window; the screens call them, never the reverse." }
         ael.Forbid(ref.component("maintenance")) { reason = "AGENTS.md rule 3: engine modules run on worker threads and are tested without a window; the screens call them, never the reverse." }
     ]
-    preserves = [ref.invariant("signed_updates_with_rollback"), ref.invariant("operator_site_only")]
+    preserves = [ref.invariant("signed_updates_with_rollback"), ref.invariant("operator_site_only"), ref.invariant("shop_read_only")]
 }
 impl.Bind(ref.component("network")) {
-    owns = [impl.glob("src/gallery_upload.rs"), impl.glob("src/update.rs")]
+    owns = [impl.glob("src/gallery_upload.rs"), impl.glob("src/shop_orders.rs"), impl.glob("src/update.rs")]
 }
 
 ael.Component("dev_tools") {

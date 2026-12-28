@@ -237,6 +237,7 @@ pub struct Kiosk {
     /// Why the camera could not apply the brightness setting, if it could not.
     brightness_note: Option<String>,
     upload: admin::UploadAdmin,
+    shop: admin::ShopAdmin,
     /// « Mettre à jour » (maintenance) and where it looks.
     update: admin::UpdateAdmin,
     keyboard: admin::TouchKeyboard,
@@ -322,7 +323,7 @@ impl Kiosk {
             failed_pin_attempts: 0, pin_blocked_until: None,
             active_filter: PhotoFilter::Original, preview_filtered: None,
             frames: [None, None], silhouettes: [None, None], frame_path_loaded: String::new(), frame_checked: Instant::now(), event_cache: std::cell::RefCell::new(None), guest_portrait: false,
-            art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, photos: None, event_export: None, guest_mode: GuestMode::Photo, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), brightness_note: None, upload: admin::UploadAdmin::default(), update: admin::UpdateAdmin::default(), keyboard: admin::TouchKeyboard::default(), update_channel, update_confirmed: false, autostart: None,
+            art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, photos: None, event_export: None, guest_mode: GuestMode::Photo, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), brightness_note: None, upload: admin::UploadAdmin::default(), shop: admin::ShopAdmin::default(), update: admin::UpdateAdmin::default(), keyboard: admin::TouchKeyboard::default(), update_channel, update_confirmed: false, autostart: None,
             admin_taps: (0, Instant::now()), notice: None, review_title: 0,
             live: None, live_checked: false, fullscreen_check: (Instant::now() + Duration::from_millis(800), 0, 0), numeral: ui::BigNumeral::default(), renderer: String::new(),
         }

@@ -104,6 +104,8 @@ Le développement se fait sur macOS (Mac du propriétaire) et se vérifie sur Li
     **son propre site** (`docs/specs/GALLERY_UPLOAD.md`), désactivé par défaut. Seconde
     exception (05/12/2026) : le bouton « Mettre à jour » de la maintenance, qui télécharge
     une version **signée** (`docs/specs/UPDATES.md`) ; jamais de recherche automatique.
+    Troisième exception (28/12/2026) : la lecture, à la main, des commandes payées de la
+    boutique de l'exploitant (`docs/specs/SHOP_ORDERS.md`), désactivée par défaut, sans rien y écrire.
     Voir `docs/ROADMAP.md` § 7.
 12. **Toute fonctionnalité est documentée et générique**, dans le même commit que son
     code : fiche ou spécification dans `docs/`, ligne dans `CHANGELOG.md`, carte du code
@@ -186,6 +188,7 @@ Accès maintenance dans un scénario : 5 clics rapides en (50, 50) sur le live.
 | `src/watchdog.rs`, `src/bin/boothsoft-guard.rs` | Gardien : relance après plantage ou gel, mode sans échec |
 | `src/devices.rs` | Recherche des caméras et imprimantes (fil dédié) |
 | `src/gallery_upload.rs`, `src/kiosk/admin/upload.rs` | Envoi du ZIP d'un événement au site de l'exploitant et téléchargement du cadre de l'événement (seules sorties réseau, à la main) |
+| `src/shop_orders.rs`, `src/kiosk/admin/shop.rs` | Commandes payées d'une boutique WooCommerce, PrestaShop ou Shopify → événements du planning (lecture seule, à la main) |
 | `src/update.rs`, `src/kiosk/admin/update_ui.rs` | Mise à jour en un bouton : version signée Ed25519, remplacement des fichiers, retour arrière (`docs/specs/UPDATES.md`) |
 | `src/bin/` | `boothsoft-bench`, `boothsoft-doctor`, `boothsoft-theme-check` |
 | `themes/` | Thèmes livrés : `default` (« Party ») et `noel` (« Noël », visuels générés avec Codex, sources dans `themes-src/noel/`), chacun avec un cadre paysage et un cadre portrait |
@@ -228,6 +231,7 @@ Détail des fils, des écrans et des données : `docs/ARCHITECTURE.md`.
 | `docs/specs/GUEST_BOOK.md` | Livre d'or vidéo (à débloquer) : test du micro, message vidéo avec le son, AVI MJPEG sans encodage | Chantier G1 |
 | `docs/specs/LANGUAGES.md` | Système de langues : anglais par défaut, français, espagnol, chinois | Chantier L1, et avant d'écrire un nouveau texte d'interface |
 | `docs/specs/GALLERY_UPLOAD.md` | Envoi des photos au site de l'exploitant : limites, sécurité, protocole HTTP | Avant de toucher au réseau ou à l'export |
+| `docs/specs/SHOP_ORDERS.md` | Boutique en ligne (WooCommerce, PrestaShop, Shopify) : branchement, champs lus, règles, limites | Avant de toucher à `shop_orders.rs` ou de brancher une boutique |
 | `docs/specs/PRINTER_STATUS.md` | Imprimante auto-gérée : états lus, réactions, papier, animation 3D par modèle | Avant de toucher à l'impression |
 | `docs/specs/USB_BACKUP.md` | Copie de secours sur clé USB : réglage, fonctionnement, clés reconnues | Avant de toucher au stockage des photos |
 | `docs/specs/UPDATES.md` | Mise à jour en un bouton : canal, signature, contenu des ZIP, retour arrière, publication | Avant de toucher à `update.rs` ou de publier une version |

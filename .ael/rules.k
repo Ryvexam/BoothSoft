@@ -87,6 +87,21 @@ impl.Bind(ref.invariant("operator_site_only")) {
     ]
 }
 
+ael.Invariant("shop_read_only") {
+    category = "security"
+    title = "The shop's orders are read whole or not at all, and its key only goes to it"
+    statement = "Reading the online shop's orders never writes to the shop; the key is bound to one platform and address and travels in headers; a failed page or hidden older orders stop the reading, so no event is removed on a partial list; the shop and the website never remove each other's events."
+    scope = [ref.component("network")]
+}
+impl.Bind(ref.invariant("shop_read_only")) {
+    verified_by = [
+        impl.symbol("the_shop_key_only_goes_to_its_own_shop", file = "src/shop_orders.rs"),
+        impl.symbol("a_failed_page_gives_no_partial_list", file = "src/shop_orders.rs"),
+        impl.symbol("shopify_without_the_right_to_older_orders_changes_nothing", file = "src/shop_orders.rs"),
+        impl.symbol("the_shop_and_the_website_never_remove_each_other_s_events", file = "src/model.rs"),
+    ]
+}
+
 ael.Invariant("guard_safe_mode") {
     category = "liveness"
     title = "Crashes lead to safe mode, not a dead screen"
@@ -133,8 +148,8 @@ ael.Assumption("idle_screens_never_repaint") {
 }
 
 ael.Decision("offline_no_cloud") {
-    title = "Offline, no cloud, two manual exits"
-    statement = "The booth runs with no network; the only exits are sending an event to the operator's own site, by hand and off by default, and signed updates."
+    title = "Offline, no cloud, three manual exits"
+    statement = "The booth runs with no network; the only exits are sending an event to the operator's own site, by hand and off by default, reading the orders of the operator's own online shop, by hand and off by default, and signed updates."
     rationale = "Rented booths run in venues without reliable internet and with no one on site; guests' photos must not leave for third parties."
     rejected_alternatives = {
         guest_sharing_by_qr_or_email = "Sharing to guests by QR code, e-mail or SMS needs the network at the event and sends photos to third parties (AGENTS.md rule 11).",

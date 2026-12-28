@@ -76,6 +76,16 @@ pub struct Settings {
     /// Operator's website receiving the event ZIP (`docs/specs/GALLERY_UPLOAD.md`).
     /// Empty = sending off (default). The booth key lives in its own file, not here.
     pub upload_url: String,
+    /// Online shop whose paid orders fill the planning (`docs/specs/SHOP_ORDERS.md`). Off by
+    /// default; its key lives in its own file, not here.
+    pub shop_kind: crate::shop_orders::ShopKind,
+    pub shop_url: String,
+    /// Name of the shop's field holding the event date; empty: the usual names.
+    pub shop_date_field: String,
+    /// References (SKU) of the rental products, comma separated; empty: every dated product.
+    pub shop_products: String,
+    /// Last reading of the shop's orders (`YYYY-MM-DD HH:MM`, local time).
+    pub shop_synced_at: String,
     /// Software gain ×1, ×2 or ×4 (Faible · Normale · Forte).
     pub guestbook_gain: u8,
     pub guestbook_playback_volume: u8,
@@ -184,8 +194,9 @@ pub struct SyncReport { pub added: usize, pub updated: usize, pub removed: usize
 /// the booth is kept); hours set on the booth are kept. A new one becomes
 /// an event from 10:00 on its first day to 12:00 on its last (rental pick-up to return).
 /// An event that came from the website and is no longer listed there (cancelled, moved to
-/// another booth) is removed if it has not started; events made on the booth are never touched.
-pub fn merge_site_events(events: &mut Vec<EventSlot>, site: &[SiteEvent], now: NaiveDateTime) -> SyncReport {
+/// another booth) is removed if it has not started; events made on the booth, or brought by
+/// another source (`from_source` is false for their reference), are never touched.
+pub fn merge_site_events(events: &mut Vec<EventSlot>, site: &[SiteEvent], now: NaiveDateTime, from_source: impl Fn(&str) -> bool) -> SyncReport {
     let mut report = SyncReport::default();
     for booking in site {
         let date = |d: &str| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok();
@@ -219,7 +230,7 @@ pub fn merge_site_events(events: &mut Vec<EventSlot>, site: &[SiteEvent], now: N
         }
     }
     let before = events.len();
-    let keep = |e: &EventSlot| e.reference.is_empty() || site.iter().any(|b| b.reference == e.reference) || e.window().0 <= now;
+    let keep = |e: &EventSlot| e.reference.is_empty() || !from_source(&e.reference) || site.iter().any(|b| b.reference == e.reference) || e.window().0 <= now;
     report.gone = events.iter().filter(|e| !keep(e)).map(|e| e.reference.clone()).collect();
     events.retain(keep);
     report.removed = before - events.len();
@@ -356,6 +367,11 @@ impl Default for Settings {
             guestbook_recipient: String::new(),
             guestbook_mic: String::new(),
             upload_url: String::new(),
+            shop_kind: crate::shop_orders::ShopKind::None,
+            shop_url: String::new(),
+            shop_date_field: String::new(),
+            shop_products: String::new(),
+            shop_synced_at: String::new(),
             guestbook_gain: 2,
             guestbook_playback_volume: 80,
             print_orientation: PrintOrientation::Landscape,
@@ -396,6 +412,9 @@ impl Settings {
         self.guestbook_recipient = self.guestbook_recipient.trim().chars().take(80).collect();
         self.guestbook_mic = self.guestbook_mic.chars().take(200).collect();
         self.upload_url = self.upload_url.trim().chars().take(200).collect();
+        self.shop_url = self.shop_url.trim().chars().take(200).collect();
+        self.shop_date_field = self.shop_date_field.trim().chars().take(80).collect();
+        self.shop_products = self.shop_products.trim().chars().take(400).collect();
         self.guestbook_gain = match self.guestbook_gain { 0 | 1 => 1, 2 | 3 => 2, _ => 4 };
         self.guestbook_playback_volume = self.guestbook_playback_volume.min(100);
         self.events.truncate(100);
@@ -549,16 +568,16 @@ mod theme_setting_tests {
         let mut events = vec![EventSlot { name: "Local".into(), date: "2026-12-20".into(), ..Default::default() },
             EventSlot { name: "Annulé".into(), date: "2026-12-30".into(), reference: "DB-OLD".into(), ..Default::default() }];
         let site = vec![SiteEvent { reference: "DB-2M5ANC".into(), name: "Noël en famille".into(), start_date: "2026-12-24".into(), end_date: "2026-12-26".into(), prints: Some(300), guestbook: Some(true) }];
-        let report = merge_site_events(&mut events, &site, now);
+        let report = merge_site_events(&mut events, &site, now, |_| true);
         assert_eq!((report.added, report.updated, report.removed), (1, 0, 1));
         assert_eq!(report.gone, ["DB-OLD"]);
         assert_eq!(report.quotas, [super::SyncedQuota { event: "Noël en famille".into(), previous: None, prints: 300 }]);
         // The same answer again changes nothing; more prints sold on the site are passed on.
-        assert_eq!(merge_site_events(&mut events, &site, now).updated, 0);
+        assert_eq!(merge_site_events(&mut events, &site, now, |_| true).updated, 0);
         let more = vec![SiteEvent { prints: Some(600), ..site[0].clone() }];
-        let again = merge_site_events(&mut events, &more, now);
+        let again = merge_site_events(&mut events, &more, now, |_| true);
         assert_eq!((again.updated, again.quotas[0].previous, again.quotas[0].prints), (1, Some(300), 600));
-        assert_eq!(merge_site_events(&mut events, &site, now).quotas[0].previous, Some(600));
+        assert_eq!(merge_site_events(&mut events, &site, now, |_| true).quotas[0].previous, Some(600));
         let noel = events.iter().find(|e| e.reference == "DB-2M5ANC").unwrap();
         let (start, end) = noel.window();
         assert_eq!(start.to_string(), "2026-12-24 00:00:00");
@@ -567,20 +586,37 @@ mod theme_setting_tests {
         // Hours set on the booth survive a new sync; a renamed booking is updated.
         events.iter_mut().find(|e| e.reference == "DB-2M5ANC").unwrap().start = "16:00".into();
         let renamed = vec![SiteEvent { name: "Noël".into(), ..site[0].clone() }];
-        assert_eq!(merge_site_events(&mut events, &renamed, now).updated, 1);
+        assert_eq!(merge_site_events(&mut events, &renamed, now, |_| true).updated, 1);
         let noel = events.iter().find(|e| e.reference == "DB-2M5ANC").unwrap();
         assert_eq!((noel.name.as_str(), noel.start.as_str()), ("Noël", "16:00"));
         // Renamed on the booth: kept while the website's name stays the same.
         events.iter_mut().find(|e| e.reference == "DB-2M5ANC").unwrap().name = "Noël 2026".into();
-        assert_eq!(merge_site_events(&mut events, &renamed, now).updated, 0);
+        assert_eq!(merge_site_events(&mut events, &renamed, now, |_| true).updated, 0);
         assert_eq!(events.iter().find(|e| e.reference == "DB-2M5ANC").unwrap().name, "Noël 2026");
         // Synced before names were tracked, and renamed on the booth: kept too.
         let slot = events.iter_mut().find(|e| e.reference == "DB-2M5ANC").unwrap();
         slot.site_name.clear();
-        merge_site_events(&mut events, &renamed, now);
+        merge_site_events(&mut events, &renamed, now, |_| true);
         assert_eq!(events.iter().find(|e| e.reference == "DB-2M5ANC").unwrap().name, "Noël 2026");
     }
 
+
+    #[test]
+    fn the_shop_and_the_website_never_remove_each_other_s_events() {
+        use super::{merge_site_events, EventSlot, SiteEvent};
+        use crate::shop_orders::{is_shop_reference, ShopKind};
+        let now = "2026-12-20T12:00:00".parse().unwrap();
+        let slot = |reference: &str| EventSlot { name: reference.into(), date: "2026-12-30".into(), reference: reference.into(), ..Default::default() };
+        let left = |events: &[EventSlot]| events.iter().map(|e| e.reference.clone()).collect::<Vec<_>>();
+        let all = vec![slot(""), slot("DB-1"), slot("WOO-1"), slot("WOO-2")];
+        let order = SiteEvent { reference: "WOO-2".into(), name: "Léa".into(), start_date: "2026-12-30".into(), end_date: "2026-12-30".into(), prints: None, guestbook: None };
+        let mut events = all.clone();
+        let report = merge_site_events(&mut events, &[order], now, |r| r.starts_with(ShopKind::WooCommerce.prefix()));
+        assert_eq!((left(&events), report.gone), (vec![String::new(), "DB-1".into(), "WOO-2".into()], vec!["WOO-1".to_owned()]));
+        let mut events = all;
+        merge_site_events(&mut events, &[], now, |r| !is_shop_reference(r));
+        assert_eq!(left(&events), ["", "WOO-1", "WOO-2"]);
+    }
 
     #[test]
     fn an_event_chosen_by_hand_wins_over_the_schedule() {

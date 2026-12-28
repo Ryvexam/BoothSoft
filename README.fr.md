@@ -68,6 +68,8 @@ vraiment besoin : **une borne qu'on allume et qui tient seule toute une soirée*
 
 - 🗓️ **Calendrier du mois** : chaque événement a ses jours, son dossier de photos et son quota de tirages
 - 🔁 **Synchronisation avec votre site** (en option) : réservations, tirages vendus et cadres
+- 🛒 **Boutique en ligne** (en option) : les locations payées sur WooCommerce, PrestaShop ou
+  Shopify arrivent dans le calendrier — [branchement](docs/specs/SHOP_ORDERS.md)
 - 🧹 **Tri des photos** : parcourir les photos d'un événement et supprimer celles à ne pas garder ni envoyer
 - 🖨️ **Imprimante auto-gérée** : état lu dans la file du système, papier restant, aide guidée
 - 💾 **Copie sur clé USB** de chaque photo, en continu

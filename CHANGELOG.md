@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-28
+
+### Added
+- Online shop: rentals paid on a **WooCommerce, PrestaShop or Shopify** shop come into the planning (Maintenance › Données & export › « Boutique en ligne », then Événements › « Récupérer les commandes »). The booth reads the paid orders through the shop's own API, by hand and read only, with nothing to install on the shop. The event date, name, prints and video guest book come from the fields and options the customer filled in; a cancelled or refunded order leaves the planning if its event has not started. Orders with an unreadable date are listed. Setup guide for each platform: `docs/specs/SHOP_ORDERS.md`.
+
+### Changed
+- « Synchroniser avec le site » and the shop's orders each only remove their own events from the planning.
+
 ## [0.33.0] - 2026-12-28
 
 ### Added

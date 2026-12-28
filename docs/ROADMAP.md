@@ -845,6 +845,7 @@ fonctionnelle au thème Party.
 - **Fond vert, portraits par IA, lissage de peau, vidéo 360** : coût CPU / RAM
   incompatible avec le PC cible.
 - **Paiement à l'impression, synchronisation cloud, tableau de bord web** : hors du
-  modèle de location actuel.
+  modèle de location actuel. (La lecture à la main des commandes de la boutique de
+  l'exploitant n'en est pas : `docs/specs/SHOP_ORDERS.md`, fait le 28/12/2026.)
 - **Vidéo d'attraction en boucle** : contraire au budget « 0 % au repos » ; l'écran de
   veille reste une illustration fixe.

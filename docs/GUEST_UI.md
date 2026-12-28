@@ -131,6 +131,17 @@ Live view, synthetic 10 fps camera, per thread:
 | Camera decode | 2.5 % | 2.6 % |
 | llvmpipe rasteriser (GPU on real hardware) | 64.5 % | 42.4 % |
 
+### Maintenance: online shop orders (28/12/2026)
+
+Linux x86_64, Xvfb + llvmpipe, release build, simulated still camera, against a local
+WooCommerce (124 orders, `docs/specs/SHOP_ORDERS.md`). Guest screens are unchanged.
+
+| Step | CPU (one core) | RSS |
+| --- | --- | --- |
+| Data & export page open (1 s) | 22.6 % | 136.8 MB |
+| « Tester », 124 orders read (4 s) | 26.1 % | 137.2 MB |
+| « Récupérer les commandes », planning saved (4 s) | 10.0 % | 138.3 MB |
+
 ### Maintenance: online photo sending (18/11/2026)
 
 Linux aarch64, Xvfb + llvmpipe, **debug build** (release figures will be lower), demo

@@ -11,6 +11,7 @@ use crate::model::{EventSlot, Settings};
 use eframe::egui::{Align, FontId, Layout, Margin, Sense, StrokeKind, UiBuilder};
 
 mod upload;
+mod shop;
 mod photos;
 pub use photos::PhotoBrowser;
 mod update_ui;
@@ -18,6 +19,7 @@ mod keyboard;
 pub use keyboard::TouchKeyboard;
 pub use update_ui::UpdateAdmin;
 pub use upload::UploadAdmin;
+pub use shop::ShopAdmin;
 
 /// What the operator was doing when unsaved changes stopped them
 /// (`docs/specs/MAINTENANCE_PATTERNS.md` § 2).
@@ -668,6 +670,7 @@ impl Kiosk {
         self.admin_saved = None;
         self.gb_admin = GuestBookAdmin::default();
         self.upload = UploadAdmin::default();
+        self.shop = ShopAdmin::default();
         self.photos = None;
         self.update = UpdateAdmin::default();
         self.keyboard.reset();
@@ -832,7 +835,7 @@ impl Kiosk {
         // Microphone test and playback live only on their own page.
         if self.admin_section != AdminSection::GuestBook { self.gb_admin.test_mic = None; }
         if self.admin_section != AdminSection::GuestBook { self.gb_admin.playing = None; }
-        if self.gb_admin.test_mic.is_some() || self.gb_admin.playing.is_some() || self.gb_admin.export.is_some() || self.event_export.is_some() || self.upload_busy() || self.update_busy() {
+        if self.gb_admin.test_mic.is_some() || self.gb_admin.playing.is_some() || self.gb_admin.export.is_some() || self.event_export.is_some() || self.upload_busy() || self.shop.busy() || self.update_busy() {
             ui.ctx().request_repaint_after(Duration::from_millis(66));
         }
     }
@@ -1282,6 +1285,11 @@ impl Kiosk {
                             format!("\n{}", [prints.as_str(), book].iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join(" · "))
                         }
                     };
+                    if crate::shop_orders::is_shop_reference(&reference) {
+                        // A shop sells no frame: the booth's own is used.
+                        row(ui, pal, tr!(fr: "Commande de la boutique", en: "Shop order"), &format!("{reference}{sold}"), |_| {});
+                        continue;
+                    }
                     let frames = format!("{frames}{sold}");
                     row(ui, pal, tr!(fr: "Cadres du site", en: "Website frames"), &frames, |ui| {
                         let busy = downloading.is_some();
@@ -1299,6 +1307,7 @@ impl Kiosk {
             if let Some(day) = moved_to { selected = day; month = day.with_day(1).unwrap_or(day); }
             ui.add_space(4.0);
             self.site_sync_button(ui, pal);
+            self.shop_sync_button(ui, pal);
             ui.add_space(4.0);
             if btn(ui, pal, tr!(fr: "+  Ajouter un événement ce jour-là", en: "+  Add an event on this day"), Btn::Primary).clicked() {
                 // On the day being looked at: tap the day in the calendar, then add.
@@ -1699,6 +1708,7 @@ impl Kiosk {
         self.disk_warning(ui, pal);
         self.card_events_on_disk(ui, pal);
         self.card_gallery_upload(ui, pal);
+        self.card_shop(ui, pal);
         card(ui, pal, tr!(fr: "Copie de secours sur clé USB", en: "Backup copy on a USB key"), tr!(fr: "Chaque photo est copiée en double sur la clé branchée à la borne (dossier BoothSoft-backup), en continu. Une clé branchée en cours de soirée rattrape tout.", en: "Every photo is copied to the key plugged into the booth (BoothSoft-backup folder), continuously. A key plugged in during the evening catches up."), |ui| {
             row(ui, pal, tr!(fr: "Copier sur la clé USB", en: "Copy to the USB key"), &self.usb_label(), |ui| {
                 toggle(ui, pal, &mut self.storage.settings.usb_backup);

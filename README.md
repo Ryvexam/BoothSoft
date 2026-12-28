@@ -68,6 +68,7 @@ actually needs: **a booth that powers on and works alone for a whole evening**.
 
 - 🗓️ **Month calendar** of events: each event owns its days, photo folder and print quota
 - 🔁 **Website sync** (optional): bookings, prints sold and frames come from your own site
+- 🛒 **Online shop** (optional): rentals paid on WooCommerce, PrestaShop or Shopify land in the calendar — [setup](docs/specs/SHOP_ORDERS.md)
 - 🧹 **Photo review**: browse an event's photos and delete the ones that must not be kept or sent
 - 🖨️ **Self-managed printer**: status read from the system queue, paper left, guided fixes
 - 💾 **USB backup**: every photo mirrored to a USB key, continuously

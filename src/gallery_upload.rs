@@ -3,7 +3,8 @@
 //! Sends an event's photos to the operator's own website, which publishes a private
 //! gallery (`docs/specs/GALLERY_UPLOAD.md`).
 //!
-//! The only network exit of BoothSoft: off until an address and a key are set, started
+//! With the orders of the operator's online shop (`shop_orders`) and signed updates, the only
+//! network exit of BoothSoft: off until an address and a key are set, started
 //! by hand in maintenance, never during an event. Everything here runs on a worker
 //! thread (blocking HTTP, file reading, hashing), never on the interface thread.
 //!
@@ -168,7 +169,7 @@ impl std::fmt::Display for Failure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str(&self.message) }
 }
 
-fn agent() -> ureq::Agent {
+pub(crate) fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(15))
         // A 32 MB piece on slow venue Wi-Fi.
