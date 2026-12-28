@@ -1808,6 +1808,17 @@ impl Kiosk {
                 step_u8(ui, pal, &mut self.storage.settings.guestbook_max_seconds, (10, 30), 5, |v| format!("{v} s"));
             });
             divider(ui, pal);
+            if !self.storage.settings.camera_provider.is_empty() {
+                let hint = match self.movie_note.as_ref().filter(|_| self.storage.settings.guestbook_film) {
+                    Some(Ok(file)) => tr!(fr: format!("Dernière vidéo reçue : {file}"), en: format!("Last video received: {file}")),
+                    Some(Err(error)) => tr!(fr: format!("Dernière vidéo non reçue : {error}"), en: format!("Last video not received: {error}")),
+                    None => tr!(fr: "L'appareil filme aussi chaque message dans sa propre qualité (Full HD), sur sa carte mémoire. Carte SD obligatoire : la borne récupère la vidéo puis l'efface de la carte. Faites un essai avant l'événement.", en: "The camera also films each message in its own quality (Full HD), on its memory card. SD card required: the booth fetches the video, then erases it from the card. Try it before the event.").to_owned(),
+                };
+                row(ui, pal, tr!(fr: "Filmer avec l'appareil photo", en: "Film with the camera itself"), &hint, |ui| {
+                    toggle(ui, pal, &mut self.storage.settings.guestbook_film);
+                });
+                divider(ui, pal);
+            }
             let event_name = self.current_event().name;
             row(ui, pal, tr!(fr: "Destinataire", en: "Recipient"), tr!(fr: "« Un message pour … ». Vide : nom de l'événement.", en: "“A message for …”. Empty: the event's name."), |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.storage.settings.guestbook_recipient)

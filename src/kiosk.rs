@@ -226,6 +226,8 @@ pub struct Kiosk {
     guest_mode: GuestMode,
     /// Last [`CameraCommand::SetVideo`] sent: the guest book is chosen on the live view.
     video_mode: bool,
+    /// Last movie filmed by the camera itself: its size, or why there is none (maintenance).
+    movie_note: Option<Result<String, String>>,
     /// Guest-book screens' state (microphone, recording, playback).
     guestbook: Option<guestbook::GuestBook>,
     /// Thank-you screen after a guest-book message: its recipient.
@@ -330,7 +332,7 @@ impl Kiosk {
             failed_pin_attempts: 0, pin_blocked_until: None,
             active_filter: PhotoFilter::Original, preview_filtered: None,
             frames: [None, None], silhouettes: [None, None], frame_path_loaded: String::new(), frame_checked: Instant::now(), event_cache: std::cell::RefCell::new(None), guest_portrait: false,
-            art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, photos: None, event_export: None, guest_mode: GuestMode::Photo, video_mode: false, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), brightness_note: None, camera_page, upload: admin::UploadAdmin::default(), shop: admin::ShopAdmin::default(), update: admin::UpdateAdmin::default(), keyboard: admin::TouchKeyboard::default(), update_channel, update_confirmed: false, autostart: None,
+            art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, photos: None, event_export: None, guest_mode: GuestMode::Photo, video_mode: false, movie_note: None, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), brightness_note: None, camera_page, upload: admin::UploadAdmin::default(), shop: admin::ShopAdmin::default(), update: admin::UpdateAdmin::default(), keyboard: admin::TouchKeyboard::default(), update_channel, update_confirmed: false, autostart: None,
             admin_taps: (0, Instant::now()), notice: None, review_title: 0,
             live: None, live_checked: false, fullscreen_check: (Instant::now() + Duration::from_millis(800), 0, 0), numeral: ui::BigNumeral::default(), renderer: String::new(),
         }
@@ -355,6 +357,13 @@ impl Kiosk {
                 CameraEvent::Brightness(result) => {
                     if let Err(error) = &result { crate::log::info(format!("Brightness not applied: {error}")); }
                     self.brightness_note = result.err();
+                }
+                CameraEvent::Movie(result) => {
+                    if let Err(error) = &result { crate::log::info(format!("Guest book: no movie from the camera: {error}")); }
+                    self.movie_note = Some(result.map(|path| {
+                        let size = std::fs::metadata(&path).map_or(0, |m| m.len()) / 1_000_000;
+                        format!("{} · {size} Mo", path.file_name().unwrap_or_default().to_string_lossy())
+                    }));
                 }
                 CameraEvent::Error(error) => {
                     self.camera_page.on_error(&error);
@@ -728,7 +737,10 @@ impl Kiosk {
         self.burst = None;
         self.guest_mode = GuestMode::Photo;
         self.guest_portrait = false;
-        if self.guestbook.take().is_some_and(|g| g.is_recording()) { self.camera.send(CameraCommand::Record(None)); }
+        if self.guestbook.take().is_some_and(|g| g.is_recording()) {
+            self.camera.send(CameraCommand::Record(None));
+            self.camera.send(CameraCommand::Film(None));
+        }
         self.thanks_message = None;
         self.session = None;
         self.capture_pending = None;
@@ -1008,6 +1020,7 @@ impl Kiosk {
 
     fn open_admin(&mut self) {
         self.screen = Screen::Admin;
+        self.camera.send(CameraCommand::Film(None));
         self.guestbook = None; // closes the microphone and its recording
         self.camera.send(CameraCommand::Record(None));
         // Maintenance does not display the live view, but the camera stays connected:

@@ -13,6 +13,8 @@ use std::{collections::VecDeque, sync::Arc, time::{Duration, Instant}};
 
 /// Countdown before recording starts.
 const PRE_ROLL: Duration = Duration::from_secs(3);
+/// The camera's own movie starts this long after the countdown does: it needs a moment.
+const FILM_AT: Duration = Duration::from_secs(2);
 /// "Terminer" is inactive this long (a message is at least 2 s).
 const MIN_LENGTH: Duration = Duration::from_secs(2);
 /// Microphone test left alone: back to the live view.
@@ -38,13 +40,15 @@ pub(super) struct GuestBook {
     countdown: Option<Instant>,
     recording: Option<Recording>,
     stopping: bool,
+    /// File of the message, chosen just before the start: the camera's own movie shares its name.
+    video: Option<std::path::PathBuf>,
     message: Option<Message>,
     player: Option<Player>,
     message_texture: Option<egui::TextureHandle>,
 }
 
 impl GuestBook {
-    pub(super) fn is_recording(&self) -> bool { self.recording.is_some() }
+    pub(super) fn is_recording(&self) -> bool { self.recording.is_some() || self.video.is_some() }
 
     fn level(&mut self, now: Instant) {
         let Some(mic) = self.mic.as_ref() else { self.meter = 0.0; return };
@@ -210,11 +214,26 @@ impl Kiosk {
         ui.ctx().request_repaint_after(METER_TICK);
     }
 
+    /// The message's file, chosen once. The camera starts its own movie at the same time.
+    fn message_file(&mut self) -> std::path::PathBuf {
+        if let Some(video) = self.guestbook.as_ref().and_then(|g| g.video.clone()) { return video; }
+        let video = guestbook::next_video(&guestbook::folder(&self.storage.root.join("sessions").join(self.current_event().folder)));
+        if let Some(gb) = self.guestbook.as_mut() { gb.video = Some(video.clone()); }
+        if self.films_in_camera() { self.camera.send(CameraCommand::Film(Some(video.clone()))); }
+        video
+    }
+
+    /// The camera films the messages itself: asked for, and not a webcam.
+    fn films_in_camera(&self) -> bool {
+        let settings = &self.storage.settings;
+        settings.guestbook_film && !settings.camera_provider.is_empty() && !settings.demo_mode
+    }
+
     fn begin_recording(&mut self, ctx: &egui::Context) {
-        let dir = guestbook::folder(&self.storage.root.join("sessions").join(self.current_event().folder));
+        let video = self.message_file();
         let Some(gb) = self.guestbook.as_mut() else { return };
         let tap = if gb.without_sound { None } else { gb.mic.as_ref().map(|m| (m.start_recording(), m.device.clone())) };
-        match Recording::start(&dir, tap, Self::wake(ctx)) {
+        match Recording::start_at(video, tap, Self::wake(ctx)) {
             Ok((recording, frames)) => {
                 gb.recording = Some(recording);
                 self.camera.send(CameraCommand::Record(Some(frames)));
@@ -229,6 +248,7 @@ impl Kiosk {
         if gb.stopping { return; }
         gb.stopping = true;
         self.camera.send(CameraCommand::Record(None));
+        self.camera.send(CameraCommand::Film(None));
         if let Some(mic) = gb.mic.as_ref() { mic.stop_recording(); }
         if let Some(recording) = gb.recording.as_ref() { recording.stop(); }
     }
@@ -236,6 +256,7 @@ impl Kiosk {
     fn message_failed(&mut self, error: &str) {
         crate::log::info(format!("Guest book: message lost: {error}"));
         self.camera.send(CameraCommand::Record(None));
+        self.camera.send(CameraCommand::Film(None));
         self.enter_ready();
         self.notice = Some((tr!(fr: "Le message n’a pas pu être enregistré.", en: "The message could not be recorded.").into(), Instant::now()));
     }
@@ -247,6 +268,7 @@ impl Kiosk {
         let scale = (rect.height() / 800.0).clamp(0.8, 1.6);
         let Some(countdown) = self.guestbook.as_ref().and_then(|g| g.countdown) else { self.enter_ready(); return };
         let max = Duration::from_secs(self.storage.settings.guestbook_max_seconds.into());
+        if countdown.elapsed() >= FILM_AT && self.guestbook.as_ref().is_some_and(|g| g.video.is_none()) { self.message_file(); }
         // Pre-roll over, start writing.
         if countdown.elapsed() >= PRE_ROLL && self.guestbook.as_ref().is_some_and(|g| g.recording.is_none() && !g.stopping) {
             self.begin_recording(ctx);
@@ -325,6 +347,7 @@ impl Kiosk {
     fn show_message(&mut self, ctx: &egui::Context, message: Message) {
         if let Some(gb) = self.guestbook.as_mut() {
             gb.recording = None;
+            gb.video = None;
             gb.stopping = false;
             gb.mic = None; // microphone closed while the message plays
             gb.message = Some(message);

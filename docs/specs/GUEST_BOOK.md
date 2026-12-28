@@ -29,7 +29,6 @@ les photos (export).
 - Envoi en ligne, partage par QR code (décision produit : hors ligne).
 - Impression d'une vignette du message.
 - Montage automatique des messages en un seul film (piste future, § 13).
-- Enregistrement avec l'appareil reflex en mode vidéo (voir § 6.4 pour ce qui est prévu).
 
 ## 2. Décisions de conception
 
@@ -381,3 +380,23 @@ message supprime aussi sa copie encadrée. Voir `EVENT_FRAMES.md` § 13.
   demande deux fois plus de calcul à l'export.
 - Mesures : `docs/GUEST_UI.md`, « Guest book at 60 images/s ». Pas encore essayé avec une vraie
   webcam 60 img/s ni avec un vrai Canon.
+
+## 18. Message filmé par l'appareil (0.38.0)
+
+Réglage `guestbook_film`, désactivé par défaut, proposé quand la caméra n'est pas une webcam.
+
+- **Deux enregistrements** : la copie du live (`message-….avi`) est toujours faite ; elle sert à la
+  relecture par l'invité, à la copie encadrée, et de secours. L'appareil filme en plus sur sa carte,
+  et le fichier devient `message-….mov` (ou `.mp4`) à côté. Pas de décodeur H.264 dans la borne.
+- **Démarrage** : `CameraCommand::Film(Some(message))` part une seconde avant la fin du décompte, le
+  temps que l'appareil se mette à filmer. Le `.mov` commence donc un peu avant l'`.avi`.
+- **Récupération** (`src/canon/movie.rs`) : par blocs de 512 Ko entre deux images du live, de 4 Mo
+  quand rien d'autre n'est demandé, dans un fichier caché `.message-….mov.part` renommé à la fin.
+  En pause pendant qu'un autre message est filmé. Le fichier n'est effacé de la carte qu'une fois
+  complet sur le disque, et seuls les films de BoothSoft le sont.
+- **« Recommencer »** : la copie du live n'existe plus, donc le film est effacé de la carte sans
+  être gardé.
+- **Échecs** (pas de carte, carte pleine, câble débranché) : le message reste avec sa copie du live,
+  la raison est dans le journal et sous le réglage. Un film non récupéré reste sur la carte.
+- Export, sauvegarde USB, ZIP et envoi en ligne emportent le `.mov` : sur le site, il apparaît comme
+  une vidéo de plus à côté de la version encadrée.

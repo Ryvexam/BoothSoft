@@ -175,7 +175,7 @@ Accès maintenance dans un scénario : 5 clics rapides en (50, 50) sur le live.
 | `src/kiosk/admin/camera_page.rs` | Maintenance › Appareil photo : aperçu en direct, jauge de netteté, loupe, slider de mise au point, photo test, ISO, vitesse, ouverture, couleurs (`docs/CANON.md`) |
 | `src/kiosk/admin/keyboard.rs` | Clavier tactile de la maintenance (`docs/specs/TOUCH_KEYBOARD.md`) |
 | `src/camera.rs` | Fil caméra, sources (`FrameSource`), détection de mouvement et de présence |
-| `src/canon/` | Canon EOS par le kit EDSDK chargé au lancement (fil `bs-canon`) : live, photo, mise au point (décompte et slider), loupe, exposition et couleurs, veille |
+| `src/canon/` | Canon EOS par le kit EDSDK chargé au lancement (fil `bs-canon`) : live, photo, mise au point (décompte et slider), loupe, exposition et couleurs, veille, films du livre d'or (`movie.rs`) |
 | `src/mjpeg.rs` | Décodage JPEG rapide (libjpeg-turbo), tolérant aux images corrompues |
 | `src/photo_worker.rs` | Fil photo : filtre, enregistrement, composition avec le cadre |
 | `src/compositor.rs` | Recadrage, redimensionnement (SIMD), pose du cadre PNG ; règle fixée par `docs/specs/frame-window-vectors.json` (partagée avec un site qui montre un aperçu) |

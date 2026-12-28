@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-28
+
+### Added
+- Guest book filmed by the Canon itself (Maintenance › Livre d'or › « Filmer avec l'appareil photo », off by default): each message is also recorded on the camera's memory card in the camera's own movie quality (Full HD on the EOS 2000D). The booth fetches it in the background, stores it as `message-….mov` next to the live-view copy, then erases it from the card. Without a card, or if anything fails, the live-view copy remains and maintenance says why. Exported, sent online and deleted with its message. Exercised with a stand-in for Canon's kit, not yet with a real camera (`docs/CANON.md`).
+
 ## [0.37.0] - 2026-12-28
 
 ### Added

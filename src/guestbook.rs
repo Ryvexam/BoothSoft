@@ -47,14 +47,17 @@ pub struct Message {
 impl Message {
     pub fn thumbnail(&self) -> PathBuf { sibling(&self.video, "-apercu.jpg") }
     pub fn metadata(&self) -> PathBuf { sibling(&self.video, ".json") }
+    /// The same message filmed by the camera itself (`docs/specs/GUEST_BOOK.md` § 18), if any.
+    pub fn movie(&self) -> Option<PathBuf> { ["mov", "mp4"].iter().map(|x| self.video.with_extension(x)).find(|p| p.is_file()) }
     pub fn stem(&self) -> String { self.video.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default() }
     /// The message inside the event's frame (`message-…-cadre.avi`), made at export.
     pub fn framed(&self) -> PathBuf { sibling(&self.video, FRAMED_SUFFIX) }
 
-    /// Removes the video, its framed copy, its thumbnail and its metadata.
+    /// Removes the video, the camera's movie, its framed copy, its thumbnail and its metadata.
     pub fn delete(&self) -> std::io::Result<()> {
         fs::remove_file(&self.video)?;
         let _ = fs::remove_file(self.framed());
+        if let Some(movie) = self.movie() { let _ = fs::remove_file(movie); }
         let _ = fs::remove_file(self.thumbnail());
         let _ = fs::remove_file(self.metadata());
         Ok(())
@@ -215,15 +218,26 @@ pub struct Recording {
     stop: Arc<AtomicBool>,
 }
 
+/// A free `message-YYYYMMDD-HHMMSS.avi` in `dir`.
+pub fn next_video(dir: &Path) -> PathBuf {
+    let now = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let mut video = dir.join(format!("message-{now}.avi"));
+    let mut n = 2;
+    while video.exists() { video = dir.join(format!("message-{now}-{n}.avi")); n += 1; }
+    video
+}
+
 impl Recording {
     /// Returns the recording and the sender to give to the camera
     /// (`CameraCommand::Record(Some(sender))`).
     pub fn start(dir: &Path, mic: Option<(MicTap, String)>, wake: WakeUi) -> std::io::Result<(Self, SyncSender<RecordFrame>)> {
-        fs::create_dir_all(dir)?;
+        Self::start_at(next_video(dir), mic, wake)
+    }
+
+    /// Same, for a file name taken earlier ([`next_video`]).
+    pub fn start_at(video: PathBuf, mic: Option<(MicTap, String)>, wake: WakeUi) -> std::io::Result<(Self, SyncSender<RecordFrame>)> {
+        if let Some(dir) = video.parent() { fs::create_dir_all(dir)?; }
         let now = chrono::Local::now();
-        let mut video = dir.join(format!("message-{}.avi", now.format("%Y%m%d-%H%M%S")));
-        let mut n = 2;
-        while video.exists() { video = dir.join(format!("message-{}-{n}.avi", now.format("%Y%m%d-%H%M%S"))); n += 1; }
         // One second of frames at most waits for the disk.
         let (frames_tx, frames) = mpsc::sync_channel::<RecordFrame>(60);
         let (done_tx, done) = mpsc::channel();
@@ -388,15 +402,16 @@ pub fn export(event_dir: &Path, target: &Path, progress: &dyn Fn(usize, usize)) 
     let out = target.join(crate::tr!(fr: format!("{name}-livre-d-or"), en: format!("{name}-guest-book")));
     fs::create_dir_all(&out)?;
     let (file, text) = crate::tr!(
-        fr: ("LISEZ-MOI.txt", "Messages vidéo du livre d'or.\r\n\r\nOuvrez les fichiers .avi avec VLC (gratuit : https://www.videolan.org/) \
-            ou le lecteur vidéo de votre ordinateur.\r\nChaque fichier est un message, nommé avec la date et l'heure de l'enregistrement.\r\n"),
-        en: ("README.txt", "Guest book video messages.\r\n\r\nOpen the .avi files with VLC (free: https://www.videolan.org/) \
-            or your computer's video player.\r\nEach file is one message, named after the date and time it was recorded.\r\n"));
+        fr: ("LISEZ-MOI.txt", "Messages vidéo du livre d'or.\r\n\r\nOuvrez les fichiers .avi et .mov avec VLC (gratuit : https://www.videolan.org/) \
+            ou le lecteur vidéo de votre ordinateur.\r\nChaque message porte la date et l'heure de son enregistrement. Le fichier .mov, s'il existe, est le même message en meilleure qualité.\r\n"),
+        en: ("README.txt", "Guest book video messages.\r\n\r\nOpen the .avi and .mov files with VLC (free: https://www.videolan.org/) \
+            or your computer's video player.\r\nEach message is named after the date and time it was recorded. The .mov file, if any, is the same message in better quality.\r\n"));
     fs::write(out.join(file), text)?;
     for (i, message) in messages.iter().enumerate() {
         progress(i, messages.len());
         let file = message.video.file_name().unwrap_or_default();
         fs::copy(&message.video, out.join(file))?;
+        if let Some(movie) = message.movie() { fs::copy(&movie, out.join(movie.file_name().unwrap_or_default()))?; }
         let framed = message.framed();
         if let Some(name) = framed.file_name().filter(|_| framed.exists()) { fs::copy(&framed, out.join(name))?; }
     }
@@ -471,6 +486,25 @@ mod tests {
         assert_eq!(frame_messages(&event, &frame, &|_, _| {}).unwrap(), 0);
         message.delete().unwrap();
         assert!(!message.framed().exists());
+    }
+
+    #[test]
+    fn the_cameras_own_movie_follows_its_message() {
+        let root = temp("movie");
+        let event = root.join("sessions").join("gala");
+        let (recording, frames) = Recording::start(&folder(&event), None, Arc::new(|| {})).unwrap();
+        feed(frames, 60);
+        let RecordResult::Saved(message) = recording.done.recv().unwrap() else { panic!("not saved") };
+        assert_eq!(message.movie(), None);
+        fs::write(message.video.with_extension("mov"), b"full hd").unwrap();
+        // One message, with both files at export, and nothing left once deleted.
+        assert_eq!(list(&event).len(), 1);
+        let usb = root.join("usb");
+        assert_eq!(export(&event, &usb, &|_, _| {}).unwrap(), 1);
+        let out = fs::read_dir(&usb).unwrap().next().unwrap().unwrap().path();
+        assert_eq!(fs::read(out.join(format!("{}.mov", message.stem()))).unwrap(), b"full hd");
+        message.delete().unwrap();
+        assert!(fs::read_dir(folder(&event)).unwrap().next().is_none());
     }
 
     #[test]

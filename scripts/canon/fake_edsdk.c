@@ -9,25 +9,31 @@
 //
 // FAKE_EDSDK_IMAGES holds live-<blur>.jpg and zoom-<blur>.jpg (blur 0..9), the same with a
 // "b" before .jpg and slightly different pixels (BoothSoft reconnects a frozen live view), and photo.jpg.
+// FAKE_EDSDK_MOVIE is the file "filmed" to the card for the guest book; without it there is no card
+// and filming is refused. FAKE_EDSDK_MBPS: transfer speed in MB/s (25).
 // The lens is sharp at position 60 of 0..120. Writes and commands go to stderr.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #define OK 0
 #define UNAVAILABLE 0x50
 #define EXPORT __attribute__((visibility("default"))) uint32_t
 typedef void *Ref;
 typedef uint32_t (*Handler)(uint32_t, Ref, void *);
-typedef struct { uint8_t *data; uint64_t size; } Stream;
+typedef struct { uint8_t *data; uint64_t size; FILE *file; } Stream;
 typedef struct { int32_t form, access, count, values[128]; } Desc;
 typedef struct { uint32_t id, value; } Prop;
 
-static int camera, item, lens = 100, turn;
+static int camera, item, created;
+static Stream movie, disk;
+static uint64_t fetched;
+static int lens = 100, turn;
 static Handler on_object;
 static void *object_context;
 static Prop props[] = {{0x8, 0xFFFFFFFF}, {0xB, 0}, {0x100, 0}, {0x106, 0}, {0x114, 0x81}, {0x400, 3}, {0x402, 0x58}, {0x403, 3},
-                       {0x405, 0x30}, {0x406, 0x68}, {0x407, 0}, {0x500, 0}, {0x501, 0}, {0x507, 1}, {0x50E, 2}};
+                       {0x405, 0x30}, {0x406, 0x68}, {0x407, 0}, {0x500, 0}, {0x501, 0}, {0x507, 1}, {0x510, 0}, {0x50E, 2}};
 static uint32_t *prop(uint32_t id) {
     for (unsigned i = 0; i < sizeof props / sizeof *props; i++) if (props[i].id == id) return &props[i].value;
     return NULL;
@@ -44,8 +50,14 @@ static uint32_t load(const char *name, Stream *out) {
 }
 EXPORT EdsInitializeSDK(void) { if (getenv("FAKE_EDSDK_MODE")) *prop(0x400) = atoi(getenv("FAKE_EDSDK_MODE")); return OK; }
 EXPORT EdsTerminateSDK(void) { return OK; }
-EXPORT EdsGetEvent(void) { return OK; }
-EXPORT EdsRelease(Ref r) { (void)r; return OK; }
+EXPORT EdsGetEvent(void) {
+    if (created && on_object) { created = 0; on_object(0x204, &movie, object_context); }
+    return OK;
+}
+EXPORT EdsRelease(Ref r) {
+    if (r == &disk && disk.file) { fclose(disk.file); disk.file = NULL; }
+    return OK;
+}
 EXPORT EdsGetCameraList(Ref *out) { *out = &camera; return OK; }
 EXPORT EdsGetChildCount(Ref l, uint32_t *n) { (void)l; *n = 1; return OK; }
 EXPORT EdsGetChildAtIndex(Ref l, int32_t i, Ref *out) { (void)l; if (i) return 0x80; *out = &camera; return OK; }
@@ -80,6 +92,19 @@ EXPORT EdsSetPropertyData(Ref c, uint32_t id, int32_t p, uint32_t size, const vo
     uint32_t *v = prop(id), code = v ? OK : UNAVAILABLE;
     // The magnified live view is refused in face detection, like on a real body.
     if (id == 0x507 && value > 1 && *prop(0x50E) == 2) code = 0x2C;
+    // Movies go to the card only; the file is announced once closed.
+    if (id == 0x510 && value == 4) {
+        const char *path = getenv("FAKE_EDSDK_MOVIE");
+        FILE *f = path ? fopen(path, "rb") : NULL;
+        if (!f) code = 0x8D06;
+        else {
+            fseek(f, 0, SEEK_END); movie.size = ftell(f); rewind(f);
+            movie.data = realloc(movie.data, movie.size);
+            if (*prop(0xB) != 1 || fread(movie.data, 1, movie.size, f) != movie.size) code = 0x2C;
+            fclose(f);
+        }
+    }
+    if (id == 0x510 && value == 0 && *v == 4) { created = 1; fetched = 0; }
     if (code == OK) *v = value;
     fprintf(stderr, "EDSDK set %04X = %X -> %X\n", id, value, code);
     return code;
@@ -112,7 +137,26 @@ EXPORT EdsDownloadEvfImage(Ref c, Ref image) {
 }
 EXPORT EdsGetPointer(Ref s, void **out) { *out = ((Stream *)s)->data; return OK; }
 EXPORT EdsGetLength(Ref s, uint64_t *out) { *out = ((Stream *)s)->size; return OK; }
-EXPORT EdsGetDirectoryItemInfo(Ref i, uint64_t *info) { (void)i; *info = 1 << 20; return OK; }
-EXPORT EdsDownload(Ref i, uint64_t n, Ref s) { (void)i; (void)n; return load("photo.jpg", s); }
+// Size, then folder flag, group and option, then the name.
+EXPORT EdsGetDirectoryItemInfo(Ref i, uint64_t *info) {
+    info[0] = i == &movie ? movie.size : 1 << 20;
+    ((uint32_t *)info)[2] = 0;
+    strcpy((char *)info + 20, i == &movie ? "MVI_0001.MOV" : "IMG_0001.JPG");
+    return OK;
+}
+EXPORT EdsCreateFileStream(const char *name, uint32_t how, uint32_t access, Ref *out) {
+    (void)how; (void)access;
+    *out = &disk;
+    return (disk.file = fopen(name, "wb")) ? OK : 0x20;
+}
+EXPORT EdsDeleteDirectoryItem(Ref i) { fprintf(stderr, "EDSDK %s erased from the card\n", i == &movie ? "movie" : "photo"); return OK; }
+EXPORT EdsDownload(Ref i, uint64_t n, Ref s) {
+    if (i != &movie) return load("photo.jpg", s);
+    // Blocks of 512 bytes, except the last.
+    if (!disk.file || fetched + n > movie.size || (fetched + n < movie.size && n % 512)) return 0x60;
+    usleep(n / (getenv("FAKE_EDSDK_MBPS") ? atof(getenv("FAKE_EDSDK_MBPS")) : 25));
+    fwrite(movie.data + fetched, 1, n, disk.file); fetched += n;
+    return OK;
+}
 EXPORT EdsDownloadComplete(Ref i) { (void)i; return OK; }
 EXPORT EdsDownloadCancel(Ref i) { (void)i; return OK; }

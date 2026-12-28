@@ -63,6 +63,12 @@ pub fn compensation_code(thirds: i8) -> u32 {
     if t < 0 { 0x100 - code } else { code }
 }
 
+/// `kEdsSaveTo_Camera`: the only place movies can go.
+pub const SAVE_TO_CAMERA: u32 = 1;
+/// `kEdsPropID_Record`: movie recording, started and stopped by its value.
+pub const PROP_RECORD: u32 = 0x0000_0510;
+pub const RECORD_START: u32 = 4;
+pub const RECORD_STOP: u32 = 0;
 pub const PROP_WHITE_BALANCE: u32 = 0x0000_0106;
 pub const PROP_PICTURE_STYLE: u32 = 0x0000_0114;
 pub const PROP_METERING_MODE: u32 = 0x0000_0403;
@@ -140,6 +146,8 @@ pub const SHUTTER_COMPLETELY: i32 = 0x0000_0003;
 pub const SHUTTER_COMPLETELY_NON_AF: i32 = 0x0001_0003;
 
 pub const OBJECT_EVENT_ALL: u32 = 0x0000_0200;
+/// A file appeared on the camera's card (a movie, once stopped).
+pub const OBJECT_EVENT_DIR_ITEM_CREATED: u32 = 0x0000_0204;
 pub const OBJECT_EVENT_DIR_ITEM_REQUEST_TRANSFER: u32 = 0x0000_0208;
 pub const STATE_EVENT_ALL: u32 = 0x0000_0300;
 pub const STATE_EVENT_SHUTDOWN: u32 = 0x0000_0301;
@@ -210,6 +218,7 @@ macro_rules! api {
             $( pub $name: unsafe extern "system" fn($($arg),*) -> u32, )*
             /// Console applications fetch camera events with this (absent from old kits).
             pub EdsGetEvent: Option<unsafe extern "system" fn() -> u32>,
+            pub(super) movies: Option<super::movie::MovieApi>,
         }
 
         impl Api {
@@ -221,7 +230,8 @@ macro_rules! api {
                     $( let $name = *library.get::<unsafe extern "system" fn($($arg),*) -> u32>(concat!(stringify!($name), "\0").as_bytes())
                         .map_err(|e| format!("{}: {e}", stringify!($name)))?; )*
                     let EdsGetEvent = library.get::<unsafe extern "system" fn() -> u32>(b"EdsGetEvent\0").ok().map(|symbol| *symbol);
-                    Ok(Self { _library: library, $( $name, )* EdsGetEvent })
+                    let movies = super::movie::MovieApi::load(&library);
+                    Ok(Self { _library: library, $( $name, )* EdsGetEvent, movies })
                 }
             }
         }

@@ -20,8 +20,8 @@ jamais à ces fichiers.
   l'appareil gardé tel quel comme original). Taille : `BOOTHSOFT_CANON_SIZE` = `S1`
   (défaut, 2976×1984), `M`, `L` ou `keep`.
 - **Livre d'or vidéo** : les images de la visée, au rythme de l'appareil (29,97 img/s sur le
-  2000D d'après Canon). Le 720p à 50/60 img/s du 2000D n'existe que dans ses propres films,
-  enregistrés sur sa carte mémoire : BoothSoft ne les utilise pas.
+  2000D d'après Canon). Avec « Filmer avec l'appareil photo » (Maintenance › Livre d'or,
+  désactivé par défaut), l'appareil filme en plus chaque message lui-même : voir plus bas.
 - **Page « Appareil photo »** (Maintenance) : aperçu en direct non inversé, et tout ce qui suit.
   Un changement part tout de suite dans l'appareil et se voit dans l'aperçu ; « Enregistrer »
   le garde (il est réappliqué à chaque connexion), « Annuler » remet les valeurs enregistrées.
@@ -67,3 +67,19 @@ jamais à ces fichiers.
 Qualité **JPEG** (pas RAW), **arrêt automatique désactivé** (le plus sûr), Wi-Fi désactivé,
 rotation automatique désactivée, alimentation secteur conseillée, molette sur M, objectif
 sur AF (mise au point depuis la borne).
+
+## Filmer le livre d'or avec l'appareil
+
+À préparer une fois :
+
+1. Une **carte SD** dans l'appareil, non verrouillée, classe 6 ou plus rapide (conseil de Canon).
+2. Dans le menu vidéo de l'appareil : **1920×1080** et enregistrement du son activé. Le système
+   vidéo NTSC donne 30 img/s, PAL 25. En France, si un éclairage scintille à 30, prendre PAL.
+3. Maintenance › Livre d'or › « Filmer avec l'appareil photo », puis **un message d'essai** et
+   une photo juste après. La même ligne affiche ensuite la vidéo reçue, ou la raison de l'échec.
+
+Le son du `.mov` vient du micro de l'appareil ; la copie `.avi` garde celui du micro de la borne.
+
+**À vérifier sur un vrai 2000D** (essayé seulement avec le faux kit) : que le film démarre sans
+tourner la molette sur la position vidéo, que le live continue pendant le film, et qu'une photo
+reste possible pendant la récupération d'une vidéo.

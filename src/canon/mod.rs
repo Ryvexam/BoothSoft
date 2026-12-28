@@ -15,9 +15,10 @@
 //! * `BOOTHSOFT_CANON_SIZE`   `S1` (default, 2976x1984), `M`, `L`, or `keep` (camera's own setting)
 //! * `BOOTHSOFT_CANON_AF`     `1` = autofocus at each photo (default: no autofocus, focus set once)
 
+mod movie;
 mod sdk;
 
-use crate::camera::{CameraDevice, CameraProvider, Captured, Control, ControlState, Controls, FrameSource, Power, SourceStatus, Tuning};
+use crate::camera::{CameraDevice, CameraProvider, Captured, Control, ControlState, Controls, FrameSource, MovieDone, Power, SourceStatus, Tuning};
 use sdk::{Api, Ref};
 use std::{
     collections::{BTreeSet, VecDeque},
@@ -128,6 +129,13 @@ impl FrameSource for Source {
         let _ = call(|engine| engine.focus());
     }
 
+    fn start_movie(&mut self, message: &std::path::Path, done: MovieDone) -> Result<(), String> {
+        let message = message.to_owned();
+        call(move |engine| engine.start_movie(message, done))?
+    }
+
+    fn stop_movie(&mut self) { let _ = call(|engine| engine.stop_movie()); }
+
     fn controls(&mut self) -> Controls { call(|engine| engine.controls()).unwrap_or_default() }
 
     fn set_tuning(&mut self, tuning: &Tuning) -> Result<(), String> {
@@ -190,15 +198,18 @@ fn kit_thread(jobs: Receiver<Job>) {
     #[cfg(windows)]
     // SAFETY: the kit requires a single-threaded COM apartment on the thread that calls it.
     unsafe { windows_sys::Win32::System::Com::CoInitializeEx(ptr::null(), windows_sys::Win32::System::Com::COINIT_APARTMENTTHREADED as u32); }
-    let mut engine = Engine { api: None, session: None };
+    let mut engine = Engine { api: None, session: None, movies: movie::Movies::default() };
     loop {
         // No camera open: sleep until someone asks (no wake-up at all).
-        let job = if engine.session.is_some() { jobs.recv_timeout(EVENT_PERIOD) } else { jobs.recv().map_err(|_| RecvTimeoutError::Disconnected) };
+        let period = if engine.movies.fetching() { Duration::ZERO } else { EVENT_PERIOD };
+        let job = if engine.session.is_some() { jobs.recv_timeout(period) } else { jobs.recv().map_err(|_| RecvTimeoutError::Disconnected) };
+        let quiet = job.is_err();
         match job {
             Ok(job) => job(&mut engine),
             Err(RecvTimeoutError::Timeout) => engine.idle_tick(),
             Err(RecvTimeoutError::Disconnected) => break,
         }
+        engine.movie_tick(quiet);
     }
     engine.close();
     // SAFETY: last call into the kit, on its own thread, with no session left.
@@ -210,6 +221,9 @@ fn kit_thread(jobs: Receiver<Job>) {
 struct Events {
     /// Files the camera asks us to fetch (`EdsDirectoryItemRef`, as integers).
     transfers: Mutex<VecDeque<usize>>,
+    /// Files that appeared on the card since the first movie (`films`), see `movie.rs`.
+    created: Mutex<VecDeque<usize>>,
+    films: AtomicBool,
     shutdown: AtomicBool,
     will_shutdown: AtomicBool,
     capture_error: AtomicU32,
@@ -219,6 +233,10 @@ unsafe extern "system" fn on_object(event: u32, object: Ref, context: *mut c_voi
     // SAFETY: `context` is the `Events` of the open session, alive until the handlers are removed.
     let events = unsafe { &*(context as *const Events) };
     if object.is_null() { return sdk::OK; }
+    if event == sdk::OBJECT_EVENT_DIR_ITEM_CREATED && events.films.load(Ordering::Relaxed) {
+        if let Ok(mut created) = events.created.lock() { created.push_back(object as usize); }
+        return sdk::OK;
+    }
     // Every object passed to this handler must be released by us: queue them all,
     // the engine fetches the transfer requests and releases the rest.
     if let Ok(mut queue) = events.transfers.lock() {
@@ -328,6 +346,7 @@ fn control_name(control: Control) -> &'static str {
 struct Engine {
     api: Option<Api>,
     session: Option<Session>,
+    movies: movie::Movies,
 }
 
 impl Engine {
@@ -487,6 +506,7 @@ impl Engine {
     }
 
     fn close(&mut self) {
+        self.close_movies();
         let Some(session) = self.session.take() else { return };
         let Some(api) = self.api.as_ref() else { return };
         // SAFETY: the session's handles are valid until released here; errors on a

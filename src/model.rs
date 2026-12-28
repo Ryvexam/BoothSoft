@@ -92,6 +92,8 @@ pub struct Settings {
     /// Software gain ×1, ×2 or ×4 (Faible · Normale · Forte).
     pub guestbook_gain: u8,
     pub guestbook_playback_volume: u8,
+    /// The reflex also films each message itself, to its memory card (`docs/specs/GUEST_BOOK.md` § 18).
+    pub guestbook_film: bool,
     /// Print orientation: landscape (15×10), portrait (10×15) or the guests' choice.
     pub print_orientation: PrintOrientation,
     /// A frame PNG imported in maintenance replaces the theme's (stored in
@@ -378,6 +380,7 @@ impl Default for Settings {
             shop_synced_at: String::new(),
             guestbook_gain: 2,
             guestbook_playback_volume: 80,
+            guestbook_film: false,
             print_orientation: PrintOrientation::Landscape,
             frame_landscape_custom: false,
             frame_portrait_custom: false,

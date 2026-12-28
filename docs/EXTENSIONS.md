@@ -95,6 +95,7 @@ Le fichier `.gitignore` du dépôt public ignore tout dossier de `themes/` autre
    | `keep_jpeg`, `last_jpeg` | Octets JPEG de la dernière image (livre d'or vidéo) | rien |
    | `capture() -> Captured` | Prend la photo : `Captured::Rgb(image)` ou `Captured::Jpeg(fichier)`, le fichier de l'appareil, gardé tel quel comme original | une image du flux |
    | `set_video(video)` | Livre d'or choisi (`true`) ou quitté (`false`) : passer au format le plus fluide, puis revenir au format photo | rien |
+   | `start_movie(message, done)`, `stop_movie()` | Filmer un message du livre d'or avec l'enregistreur de l'appareil ; `done` reçoit le fichier plus tard | « ne sait pas filmer » |
    | `set_idle(idle) -> bool` | Personne n'a besoin d'images (veille, maintenance depuis 60 s) : la source peut couper sa visée. Renvoie `true` si elle l'a fait : plus aucune lecture jusqu'à `set_idle(false)`, la borne se réveille alors au toucher seulement | `false` |
    | `keep_alive_interval()`, `keep_alive()` | Repousser la mise en veille de l'appareil, rafraîchir l'état | jamais |
    | `status() -> SourceStatus` | Modèle, alimentation (secteur / batterie %), taille des photos ; affiché dans Maintenance → Appareil photo | vide |

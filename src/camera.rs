@@ -201,6 +201,9 @@ pub enum CameraCommand {
     /// Guest book: copy every live frame's JPEG bytes to this channel (no
     /// re-encoding for MJPEG sources); `None` stops. See `guestbook.rs`.
     Record(Option<SyncSender<RecordFrame>>),
+    /// Guest book: the camera also films by itself, in its own quality, for the message at
+    /// this path (`message-….avi`); `None` stops. [`CameraEvent::Movie`] follows later.
+    Film(Option<std::path::PathBuf>),
     Stop,
     Shutdown,
 }
@@ -213,7 +216,13 @@ pub struct RecordFrame {
     pub at: Instant,
 }
 
+/// Called once with the movie's file, or why there is none ([`FrameSource::start_movie`]).
+/// Not called for a message discarded meanwhile.
+pub type MovieDone = Box<dyn FnOnce(Result<std::path::PathBuf, String>) + Send>;
+
 pub enum CameraEvent {
+    /// A guest-book movie filmed by the camera itself is on the computer, or why not.
+    Movie(Result<std::path::PathBuf, String>),
     Captured(Captured),
     /// Model, power and photo size of the connected device (after a connection, and when they change).
     Info(SourceStatus),
@@ -373,6 +382,12 @@ pub trait FrameSource {
     /// switches to the smoothest one. On failure the source goes back to its photo format.
     /// Default: nothing (a single live stream, read as fast as it comes).
     fn set_video(&mut self, _video: bool) -> Result<(), String> { Ok(()) }
+    /// Films with the device's own recorder (`message`: the video file of the same message,
+    /// the movie takes its name). Fetched in the background after [`stop_movie`](Self::stop_movie).
+    fn start_movie(&mut self, _message: &std::path::Path, _done: MovieDone) -> Result<(), String> {
+        Err("this camera cannot film by itself".into())
+    }
+    fn stop_movie(&mut self) {}
     /// Takes the photo. Default: one accurately decoded frame of the live stream.
     fn capture(&mut self) -> Result<Captured, String> {
         let mut buffer = Vec::new();
@@ -1085,6 +1100,20 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
                 recorded = None;
                 recorder = sink;
                 if let Some(device) = camera.as_mut() { device.keep_jpeg(recorder.is_some()); }
+            }
+            Ok(CameraCommand::Film(message)) => {
+                if let Some(device) = camera.as_mut() {
+                    match message {
+                        Some(message) => {
+                            let (reply, wake_ui) = (events.clone(), Arc::clone(&wake));
+                            let done: MovieDone = Box::new(move |result| publish_status(&reply, CameraEvent::Movie(result), &wake_ui));
+                            if let Err(error) = device.start_movie(&message, done) {
+                                publish_status(&events, CameraEvent::Movie(Err(error)), &wake);
+                            }
+                        }
+                        None => device.stop_movie(),
+                    }
+                }
             }
             Ok(CameraCommand::Stop) => {
                 camera = None;
