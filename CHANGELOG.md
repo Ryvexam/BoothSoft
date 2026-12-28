@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-28
+
+### Added
+- Live view: the shape of the event's print frame is laid over the picture as a see-through black silhouette (same darkness as the areas the print cuts), on the live view, during the countdown and between burst photos, so guests see where to stand. It follows the landscape / portrait choice, and is mirrored like the picture: it covers what the frame will really hide. Not shown in guest-book mode.
+
+### Changed
+- When the camera's picture would overflow the screen and hide an edge of the print (3:2 reflex on a 16:9 screen), the live view shrinks until the whole print shows, with thin dark bands around it. A 16:9 webcam still fills the screen.
+
 ## [0.32.0] - 2026-12-20
 
 ### Added

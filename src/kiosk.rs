@@ -107,6 +107,9 @@ fn paint_attribution(ctx: &egui::Context, splash: bool) {
 /// Marker for "portrait print without a frame" in `frame_sources`.
 const PLAIN_PORTRAIT: &str = "<plain-portrait>";
 
+/// Darkness (0..255) over what the print will not show: cut areas and the frame's shape.
+const OUTSIDE_PRINT: u8 = 110;
+
 /// Theme artwork decoded once per theme and sized to the display, never per frame.
 struct GuestArt {
     theme_id: String,
@@ -174,6 +177,8 @@ pub struct Kiosk {
     /// Print frames with their photo window: [landscape, portrait]. Only the
     /// orientation(s) in use are kept in memory (≈ 8.6 MB each).
     frames: [Option<compositor::FrameRef>; 2],
+    /// Outline of each frame, shown over the live view.
+    silhouettes: [Option<ui::Silhouette>; 2],
     frame_path_loaded: String,
     /// Last time the frame files were looked up (at most once a second while drawing).
     frame_checked: Instant,
@@ -316,7 +321,7 @@ impl Kiosk {
             last_export: None, capture_pending: None,
             failed_pin_attempts: 0, pin_blocked_until: None,
             active_filter: PhotoFilter::Original, preview_filtered: None,
-            frames: [None, None], frame_path_loaded: String::new(), frame_checked: Instant::now(), event_cache: std::cell::RefCell::new(None), guest_portrait: false,
+            frames: [None, None], silhouettes: [None, None], frame_path_loaded: String::new(), frame_checked: Instant::now(), event_cache: std::cell::RefCell::new(None), guest_portrait: false,
             art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, photos: None, event_export: None, guest_mode: GuestMode::Photo, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), brightness_note: None, upload: admin::UploadAdmin::default(), update: admin::UpdateAdmin::default(), keyboard: admin::TouchKeyboard::default(), update_channel, update_confirmed: false, autostart: None,
             admin_taps: (0, Instant::now()), notice: None, review_title: 0,
             live: None, live_checked: false, fullscreen_check: (Instant::now() + Duration::from_millis(800), 0, 0), numeral: ui::BigNumeral::default(), renderer: String::new(),
@@ -824,6 +829,7 @@ impl Kiosk {
         let key = sources.join("|");
         if self.frame_path_loaded == key { return; }
         self.frame_path_loaded = key;
+        self.silhouettes = [None, None];
         for (slot, path) in sources.iter().enumerate() {
             self.frames[slot] = if path.is_empty() { None }
                 else if path == PLAIN_PORTRAIT {
@@ -840,6 +846,14 @@ impl Kiosk {
                         Err(error) => { self.status = format!("Frame unavailable: {path} ({error})"); None }
                     }
                 };
+        }
+    }
+
+    /// Uploads the outline of newly loaded frames.
+    fn load_silhouettes(&mut self, ctx: &egui::Context) {
+        for (slot, frame) in self.frames.iter_mut().enumerate() {
+            let Some(mask) = frame.as_mut().and_then(|f| f.silhouette.take()) else { continue; };
+            self.silhouettes[slot] = Some(ui::Silhouette::new(ctx, &format!("frame-outline-{slot}"), &mask));
         }
     }
 
@@ -1007,12 +1021,32 @@ impl Kiosk {
         false
     }
 
-    /// Screen area that will be printed (centre crop to the frame's ratio).
-    fn print_area(&self, rect: Rect) -> Option<Rect> {
-        let camera = self.live.as_ref().and_then(live_gl::LiveView::frame_size)
+    /// Size of the live picture, once there is one.
+    fn camera_size(&self) -> Option<Vec2> {
+        self.live.as_ref().and_then(live_gl::LiveView::frame_size)
             .map(|[w, h]| Vec2::new(w as f32, h as f32))
-            .or_else(|| self.preview_filtered.as_ref().map(TextureHandle::size_vec2));
-        let (Some(camera), Some(frame)) = (camera, self.active_frame()) else { return None; };
+            .or_else(|| self.preview_filtered.as_ref().map(TextureHandle::size_vec2))
+    }
+
+    /// Where the live picture goes on the screen, so that the whole print stays visible.
+    /// Paints the bands left around it, if any.
+    fn live_rect(&self, painter: &egui::Painter, screen: Rect) -> Rect {
+        let (Some(camera), Some(frame)) = (self.camera_size(), self.active_frame()) else { return screen; };
+        let view = ui::live_view_rect(camera, Vec2::new(frame.width as f32, frame.height as f32), screen);
+        for band in [
+            Rect::from_min_max(screen.min, Pos2::new(view.left(), screen.bottom())),
+            Rect::from_min_max(Pos2::new(view.right(), screen.top()), screen.max),
+            Rect::from_min_max(Pos2::new(view.left(), screen.top()), view.right_top()),
+            Rect::from_min_max(view.left_bottom(), Pos2::new(view.right(), screen.bottom())),
+        ] {
+            if band.is_positive() { painter.rect_filled(band, 0.0, Color32::from_rgb(18, 20, 19)); }
+        }
+        view
+    }
+
+    /// Where the print falls on the screen (centre crop to the frame's ratio).
+    fn print_region(&self, rect: Rect) -> Option<Rect> {
+        let (Some(camera), Some(frame)) = (self.camera_size(), self.active_frame()) else { return None; };
         // The guide shows what will be printed: the whole print, the photo covers it under the frame.
         let print_ratio = frame.width as f32 / frame.height.max(1) as f32;
         // Printed region in camera UV (centre crop), then in screen space.
@@ -1020,9 +1054,23 @@ impl Kiosk {
         let shown_uv = ui::cover_uv(camera, rect.size());
         let to_x = |u: f32| rect.left() + (u - shown_uv.min.x) / (shown_uv.max.x - shown_uv.min.x) * rect.width();
         let to_y = |v: f32| rect.top() + (v - shown_uv.min.y) / (shown_uv.max.y - shown_uv.min.y) * rect.height();
-        let area = Rect::from_min_max(Pos2::new(to_x(print_uv.min.x), to_y(print_uv.min.y)), Pos2::new(to_x(print_uv.max.x), to_y(print_uv.max.y)))
-            .intersect(rect);
+        Some(Rect::from_min_max(Pos2::new(to_x(print_uv.min.x), to_y(print_uv.min.y)), Pos2::new(to_x(print_uv.max.x), to_y(print_uv.max.y))))
+    }
+
+    /// Visible part of the print, or `None` when it fills the live view.
+    fn print_area(&self, rect: Rect) -> Option<Rect> {
+        let area = self.print_region(rect)?.intersect(rect);
         (area.width() < rect.width() - 2.0 || area.height() < rect.height() - 2.0).then_some(area)
+    }
+
+    /// The frame as a see-through black shape, as dark as the areas the print cuts: guests
+    /// see where to stand. Not for guest-book videos, which are placed in the frame's window.
+    fn paint_silhouette(&self, painter: &egui::Painter, rect: Rect) {
+        if self.guest_mode == GuestMode::GuestBook { return; }
+        let outline = self.silhouettes[usize::from(self.print_portrait())].as_ref();
+        if let (Some(outline), Some(area)) = (outline, self.print_region(rect)) {
+            outline.paint(&painter.with_clip_rect(rect), area, OUTSIDE_PRINT);
+        }
     }
 
     /// Shader parameters for the live view: vignettes + print-area shading.
@@ -1035,16 +1083,17 @@ impl Kiosk {
         if let Some(area) = self.print_area(rect) {
             let n = |p: Pos2| Pos2::new((p.x - rect.left()) / rect.width(), (p.y - rect.top()) / rect.height());
             shade.keep = Rect::from_min_max(n(area.min), n(area.max));
-            shade.outside = 110.0 / 255.0;
+            shade.outside = f32::from(OUTSIDE_PRINT) / 255.0;
         }
         shade
     }
 
     /// Overlay version (texture fallback) + the crop hairlines (both paths).
     fn paint_print_guide(&self, painter: &egui::Painter, rect: Rect, scale: f32, shaded_by_gpu: bool) {
+        self.paint_silhouette(painter, rect);
         let Some(area) = self.print_area(rect) else { return; };
         if !shaded_by_gpu {
-            let shade = Color32::from_black_alpha(110);
+            let shade = Color32::from_black_alpha(OUTSIDE_PRINT);
             painter.rect_filled(Rect::from_min_max(rect.min, Pos2::new(area.left(), rect.bottom())), 0.0, shade);
             painter.rect_filled(Rect::from_min_max(Pos2::new(area.right(), rect.top()), rect.max), 0.0, shade);
             painter.rect_filled(Rect::from_min_max(Pos2::new(area.left(), rect.top()), Pos2::new(area.right(), area.top())), 0.0, shade);
@@ -1077,9 +1126,10 @@ impl Kiosk {
         let rect = ui.max_rect();
         let pal = self.palette();
         let scale = (rect.height() / 800.0).clamp(0.8, 1.6);
-        let gpu = self.draw_live(ui, rect, self.live_shade(rect, scale, true, 0.0));
         let painter = ui.painter().clone();
-        self.paint_print_guide(&painter, rect, scale, gpu);
+        let view = self.live_rect(&painter, rect);
+        let gpu = self.draw_live(ui, view, self.live_shade(view, scale, true, 0.0));
+        self.paint_print_guide(&painter, view, scale, gpu);
         if !gpu {
             ui::gradient(&painter, Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + 150.0 * scale)),
                 Color32::from_black_alpha(120), Color32::TRANSPARENT);
@@ -1315,9 +1365,10 @@ impl Kiosk {
             self.render_burst_shooting(ui, rect, scale, &pal, taken, total);
             return;
         }
-        let gpu = self.draw_live(ui, rect, self.live_shade(rect, scale, false, 70.0 / 255.0));
         let painter = ui.painter();
-        self.paint_print_guide(painter, rect, scale, gpu);
+        let view = self.live_rect(painter, rect);
+        let gpu = self.draw_live(ui, view, self.live_shade(view, scale, false, 70.0 / 255.0));
+        self.paint_print_guide(painter, view, scale, gpu);
         if !gpu { painter.rect_filled(rect, 0.0, Color32::from_black_alpha(70)); }
         let radius = rect.height().min(rect.width()) * 0.2;
         let center = rect.center() - Vec2::new(0.0, 20.0 * scale);
@@ -1833,6 +1884,7 @@ impl eframe::App for Kiosk {
         self.log_changes();
         self.process_printer_results();
         self.reload_frame();
+        self.load_silhouettes(ctx);
         self.ensure_art(ctx);
         if self.pin_blocked_until.is_some_and(|until| Instant::now() >= until) {
             self.pin_blocked_until = None;
@@ -1971,7 +2023,7 @@ fn update_texture(ctx: &egui::Context, handle: &mut Option<TextureHandle>, name:
 
 #[cfg(test)]
 mod viewport_tests {
-    use super::ui::cover_uv;
+    use super::ui::{cover_uv, live_view_rect};
     use eframe::egui::{Pos2, Rect, Vec2};
     #[test]
     fn landscape_photo_is_cropped_horizontally_into_square_window() {
@@ -1987,6 +2039,17 @@ mod viewport_tests {
         assert_eq!(uv.min.x, 0.0);
         assert_eq!(uv.max.x, 1.0);
         assert!(uv.min.y > 0.0 && uv.max.y < 1.0);
+    }
+    #[test]
+    fn a_reflex_on_a_wide_screen_shows_the_whole_print() {
+        let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 1080.0));
+        // 3:2 camera: full height, 150 px bands left and right, for both orientations.
+        for print in [Vec2::new(1800.0, 1200.0), Vec2::new(1200.0, 1800.0)] {
+            let view = live_view_rect(Vec2::new(960.0, 640.0), print, screen);
+            assert_eq!((view.width().round(), view.height().round()), (1620.0, 1080.0));
+        }
+        // 16:9 webcam: nothing is hidden, the picture keeps the whole screen.
+        assert_eq!(live_view_rect(Vec2::new(1280.0, 720.0), Vec2::new(1800.0, 1200.0), screen), screen);
     }
     #[test]
     fn matching_ratios_keep_the_complete_frame() {

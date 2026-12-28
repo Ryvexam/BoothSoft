@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Dôm'Booth and the BoothSoft contributors. See LICENSE (Exhibits A and B) and NOTICE.
 //! Deterministic photo compositing. The displayed preview and exported JPEG share this pipeline.
 use fast_image_resize::{images::{Image as ResizeImage, ImageRef}, FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
-use image::{ImageFormat, ImageReader, Limits, RgbImage, RgbaImage};
+use image::{GrayImage, ImageFormat, ImageReader, Limits, RgbImage, RgbaImage};
 use std::{io, path::Path};
 
 /// Center-crop to fill the canvas, matching the kiosk's cover-style live preview.
@@ -220,6 +220,22 @@ fn overlay(mut output: RgbImage, frame: &RgbaImage) -> RgbImage {
     output
 }
 
+/// Opacity of a frame (0 = the photo shows, 255 = hidden), at most 1200 px on its longest
+/// edge: enough for an outline on the live view.
+pub fn silhouette(frame: &RgbaImage) -> GrayImage {
+    const EDGE: u32 = 1200;
+    let (w, h) = frame.dimensions();
+    let alpha = GrayImage::from_raw(w, h, frame.as_raw().chunks_exact(4).map(|p| p[3]).collect()).unwrap_or_default();
+    let longest = w.max(h);
+    if longest <= EDGE { return alpha; }
+    let small = |v: u32| (v * EDGE / longest).max(1);
+    let mut target = ResizeImage::new(small(w), small(h), PixelType::U8);
+    let options = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Box));
+    let resized = ImageRef::new(w, h, alpha.as_raw(), PixelType::U8).is_ok_and(|source| Resizer::new().resize(&source, &mut target, &options).is_ok());
+    if !resized { return alpha; }
+    GrayImage::from_raw(small(w), small(h), target.into_vec()).unwrap_or(alpha)
+}
+
 /// [`load_frame`] plus the photo window.
 pub fn load_print_frame(path: &Path) -> io::Result<PrintFrame> {
     load_frame(path).map(PrintFrame::new)
@@ -235,16 +251,19 @@ pub struct FrameRef {
     pub width: u32,
     pub height: u32,
     pub window: Window,
+    /// Small opacity map of the frame, for the live view's guide. Taken by the screen
+    /// once uploaded, so it does not stay in memory.
+    pub silhouette: Option<GrayImage>,
 }
 
 impl FrameRef {
     /// Decodes the frame once to check it and find its window, then drops the pixels.
     pub fn open(path: &Path) -> io::Result<Self> {
         let frame = load_print_frame(path)?;
-        Ok(Self { path: Some(path.to_owned()), width: frame.rgba.width(), height: frame.rgba.height(), window: frame.window })
+        Ok(Self { path: Some(path.to_owned()), width: frame.rgba.width(), height: frame.rgba.height(), window: frame.window, silhouette: Some(silhouette(&frame.rgba)) })
     }
 
-    pub fn plain(width: u32, height: u32) -> Self { Self { path: None, width, height, window: Window::full(width, height) } }
+    pub fn plain(width: u32, height: u32) -> Self { Self { path: None, width, height, window: Window::full(width, height), silhouette: None } }
     pub fn portrait(&self) -> bool { self.height > self.width }
     pub fn full_bleed(&self) -> bool { self.window == Window::full(self.width, self.height) }
 
@@ -315,6 +334,15 @@ mod tests {
         let wide = RgbImage::from_pixel(4096, 16, Rgb([61, 83, 101]));
         let square = cover(&wide, 600, 600);
         assert_eq!(square.get_pixel(300, 300).0, [61, 83, 101]);
+    }
+
+    #[test]
+    fn silhouette_keeps_the_opacity_and_shape_of_the_frame() {
+        let mut frame = RgbaImage::from_pixel(1800, 1200, Rgba([255, 255, 255, 0]));
+        for y in 0..1200 { for x in 0..450 { frame.put_pixel(x, y, Rgba([200, 30, 30, 255])); } }
+        let mask = silhouette(&frame);
+        assert_eq!(mask.dimensions(), (1200, 800));
+        assert_eq!((mask.get_pixel(290, 400)[0], mask.get_pixel(310, 400)[0]), (255, 0));
     }
 
     #[test]

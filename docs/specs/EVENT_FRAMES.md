@@ -485,7 +485,8 @@ Le cache de rendu inclut l'orientation dans l'empreinte.
 
 - **Live** : le guide de cadrage (`kiosk.rs::print_area`) dépend déjà des dimensions du
   cadre chargé : avec un cadre portrait, les bandes hors tirage apparaissent à gauche
-  et à droite automatiquement. À vérifier en capture d'écran, rien d'autre à coder.
+  et à droite automatiquement. Depuis la 0.33.0, la silhouette du cadre (noir
+  translucide, en miroir comme l'image) s'y ajoute : `ui::Silhouette`.
 - **Au choix de l'invité** : petit sélecteur sur le live, à droite du sélecteur de mode,
   avec deux pictogrammes (rectangle couché / rectangle debout) ; paysage présélectionné,
   remis à zéro à chaque séance. Le cadre correspondant est chargé par le fil photo

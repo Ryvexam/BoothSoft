@@ -13,7 +13,9 @@ up (`wake_on_motion`, default on); a tap wakes it too.
 
 * **Welcome (sleep)**: full-screen theme artwork; a tap anywhere returns to the live view.
 * **Ready**: mirrored live view (30 FPS by default), print-crop guide (areas the
-  print will cut are shaded), round shutter, close button, and six **live filter
+  print will cut are shaded), the **frame's silhouette** (its shape in see-through
+  black, mirrored like the picture; also during the countdown and bursts, not for
+  guest-book videos), round shutter, close button, and six **live filter
   thumbnails** (Naturel, Éclat, Doux, N&B, Sépia, Vintage), three on each side of
   the shutter, each showing the camera through its own filter.
 * **Countdown**: one ring segment per second, numeral + guidance ("Souriez !").
@@ -239,6 +241,21 @@ always shown at the full rate; a frozen pose or an empty booth looks identical.
 | Moving scene | 48 % | 30 |
 | Still scene with sensor noise (`BOOTHSOFT_SYNTHETIC_CAMERA=static`) | **19 %** | ~8 |
 With a GPU the llvmpipe line disappears (app ≈ 15 % of one core at 30 FPS).
+
+### Frame silhouette (28/12/2026)
+
+`ui::Silhouette`: the frame's opacity, reduced to 1200 px, in one texture. Only the
+32 px cells the frame covers are drawn, not a full-screen blended layer.
+Synthetic camera (`=1`), Noël landscape frame, 1280×800, no GPU, two runs of 12 s each:
+
+| | CPU | RAM |
+| --- | --- | --- |
+| Before (0.32.0) | 44–48 % | 130–131 MB |
+| With the silhouette | 49–52 % | 135 MB (peak 138 MB) |
+
+`ui::live_view_rect` shrinks the picture when the screen would hide an edge of the print
+(3:2 reflex on 16:9: 1620×1080 in 1920×1080). Checked with a unit test and the demo's
+4:3 picture, not with a real reflex.
 
 ### Robustness fix
 

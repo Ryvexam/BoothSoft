@@ -6,9 +6,9 @@
 //! touch-driven only (see "motion" below): short transitions that start on a
 //! tap or a screen change and stop by themselves, so an idle booth costs zero CPU.
 use eframe::egui::{
-    self, emath::Rot2, epaint::Shadow, Align2, Color32, CornerRadius, FontData, FontDefinitions,
+    self, emath::Rot2, epaint::Shadow, Align2, Color32, ColorImage, Context, CornerRadius, FontData, FontDefinitions,
     FontFamily, FontId, Mesh, Painter, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle,
-    Vec2,
+    TextureOptions, Vec2,
 };
 use crate::theme;
 use std::sync::Arc;
@@ -230,6 +230,79 @@ pub fn image_cover(painter: &Painter, texture: &TextureHandle, rect: Rect, mirro
     let mut uv = cover_uv(texture.size_vec2(), rect.size());
     if mirror { uv = Rect::from_min_max(Pos2::new(uv.max.x, uv.min.y), Pos2::new(uv.min.x, uv.max.y)); }
     painter.image(texture.id(), rect, uv, tint);
+}
+
+/// Black silhouette of a print frame, laid over the live view. Only the parts the frame
+/// covers are drawn: a full-screen blended layer would cost too much without a GPU.
+pub struct Silhouette {
+    texture: TextureHandle,
+    /// Covered areas, in texture coordinates.
+    parts: Vec<Rect>,
+}
+
+impl Silhouette {
+    pub fn new(ctx: &Context, name: &str, mask: &image::GrayImage) -> Self {
+        let size = [mask.width() as usize, mask.height() as usize];
+        let pixels = mask.as_raw().iter().map(|a| Color32::from_black_alpha(*a)).collect();
+        let texture = ctx.load_texture(name, ColorImage::new(size, pixels), TextureOptions::LINEAR);
+        Self { texture, parts: covered_parts(mask) }
+    }
+
+    /// `area`: where the print falls on the screen, which may overflow the painter's clip.
+    /// Mirrored like the live view, so it covers what the frame will really hide.
+    pub fn paint(&self, painter: &Painter, area: Rect, opacity: u8) {
+        let mut mesh = Mesh::with_texture(self.texture.id());
+        let tint = Color32::from_white_alpha(opacity);
+        for uv in &self.parts {
+            let at = |x: f32, y: f32| Pos2::new(area.right() - x * area.width(), area.top() + y * area.height());
+            let corner = Rect::from_two_pos(at(uv.min.x, uv.min.y), at(uv.max.x, uv.max.y));
+            mesh.add_rect_with_uv(corner, Rect::from_min_max(Pos2::new(uv.max.x, uv.min.y), Pos2::new(uv.min.x, uv.max.y)), tint);
+        }
+        painter.add(Shape::mesh(mesh));
+    }
+}
+
+/// Runs of 32 px cells holding at least one covered pixel, in 0..1 coordinates.
+fn covered_parts(mask: &image::GrayImage) -> Vec<Rect> {
+    const CELL: u32 = 32;
+    let (w, h) = mask.dimensions();
+    // One pixel around the cell counts too: the texture is sampled with smoothing.
+    let covered = |cx: u32, cy: u32| {
+        let (x0, y0) = ((cx * CELL).saturating_sub(1), (cy * CELL).saturating_sub(1));
+        let (x1, y1) = (((cx + 1) * CELL + 1).min(w), ((cy + 1) * CELL + 1).min(h));
+        (y0..y1).any(|y| (x0..x1).any(|x| mask.get_pixel(x, y)[0] > 0))
+    };
+    let mut parts = Vec::new();
+    for cy in 0..h.div_ceil(CELL) {
+        let mut start = None;
+        let columns = w.div_ceil(CELL);
+        for cx in 0..=columns {
+            match (start, cx < columns && covered(cx, cy)) {
+                (None, true) => start = Some(cx),
+                (Some(from), false) => {
+                    parts.push(Rect::from_min_max(
+                        Pos2::new((from * CELL) as f32 / w as f32, (cy * CELL) as f32 / h as f32),
+                        Pos2::new((cx * CELL).min(w) as f32 / w as f32, ((cy + 1) * CELL).min(h) as f32 / h as f32)));
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+    }
+    parts
+}
+
+/// Part of the screen given to the live view: all of it, unless the print would overflow
+/// (3:2 reflex on a 16:9 screen). The picture then shrinks until the whole print shows.
+pub fn live_view_rect(camera: Vec2, print: Vec2, screen: Rect) -> Rect {
+    if camera.x <= 0.0 || camera.y <= 0.0 || print.x <= 0.0 || print.y <= 0.0 { return screen; }
+    let cover = (screen.width() / camera.x).max(screen.height() / camera.y);
+    // Size of the print in camera pixels (centre crop).
+    let printed = print * (camera.x / print.x).min(camera.y / print.y);
+    let scale = cover.min(screen.width() / printed.x).min(screen.height() / printed.y);
+    // Less than 1 % hidden is not worth black bands.
+    if scale > cover * 0.99 { return screen; }
+    Rect::from_center_size(screen.center(), (camera * scale).min(screen.size()))
 }
 
 /// Largest rect of the texture's aspect ratio that fits inside `area`, centred.

@@ -19,9 +19,10 @@ const POSES: [(&str, &str); 10] = [
 impl Kiosk {
     /// Live view between burst photos: shot counter, pose prompt, progress dots.
     pub(super) fn render_burst_shooting(&mut self, ui: &mut egui::Ui, rect: Rect, scale: f32, pal: &Palette, taken: u8, total: u8) {
-        let gpu = self.draw_live(ui, rect, self.live_shade(rect, scale, false, 0.0));
         let painter = ui.painter().clone();
-        self.paint_print_guide(&painter, rect, scale, gpu);
+        let view = self.live_rect(&painter, rect);
+        let gpu = self.draw_live(ui, view, self.live_shade(view, scale, false, 0.0));
+        self.paint_print_guide(&painter, view, scale, gpu);
         let waiting_next = self.burst.as_ref().is_some_and(|b| b.next_at.is_some());
         let current = if waiting_next { taken + 1 } else { taken }.min(total);
         let pose = if current == total { tr!(fr: "Dernière !", en: "Last one!") } else {
