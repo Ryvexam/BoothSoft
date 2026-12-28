@@ -83,7 +83,8 @@ impl FrameSource for Source {
                     return crate::mjpeg::decode(&self.jpeg, buffer, rgba, quality);
                 }
                 Err(code) if matches!(code, sdk::ERR_OBJECT_NOTREADY | sdk::ERR_DEVICE_BUSY) && started.elapsed() < NOT_READY_PATIENCE => {
-                    std::thread::sleep(Duration::from_millis(25));
+                    // Between two images: look again soon. Mirror busy: no hurry.
+                    std::thread::sleep(Duration::from_millis(if started.elapsed() < Duration::from_millis(40) { 5 } else { 25 }));
                 }
                 Err(code) => return Err(format!("Canon live view: {}", sdk::error_text(code))),
             }

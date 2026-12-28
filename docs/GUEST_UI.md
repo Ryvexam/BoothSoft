@@ -268,6 +268,22 @@ Synthetic camera (`=1`), Noël landscape frame, 1280×800, no GPU, two runs of 1
 (3:2 reflex on 16:9: 1620×1080 in 1920×1080). Checked with a unit test and the demo's
 4:3 picture, not with a real reflex.
 
+### Guest book at 60 images/s (28/12/2026)
+
+Synthetic camera (`=1`, 720p), 1280×800, no GPU, 4 vCPU; repaints from `BOOTHSOFT_FPS_LOG=1`.
+
+| Screen | Repaints/s, 1 raster thread (default) | Repaints/s, `LP_NUM_THREADS=3` | CPU, default |
+| --- | --- | --- | --- |
+| Live view, photo | 30 | 30 | 64 % |
+| Live view, guest book chosen | 60 | 60 | 79 % |
+| Microphone test | 30 | 60 | 111 % |
+| Recording | 60 | 60 | 96 % (camera thread 14 %, recorder 0.1 %) |
+| Playback | 26 | 60 | 114 % |
+
+The microphone test and playback are held back by software drawing only. The 8.2 s message had
+492 images (60.0 per second) and none skipped. Over the no-GPU budget, for the length of a
+message only; not measured on the booth PC.
+
 ### Robustness fix
 
 libjpeg-turbo reports corrupt data by unwinding out of a C callback. With the

@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-28
+
+### Added
+- Video guest book at up to **60 images/s**, in the recorded file, on the live view as soon as « Livre d'or » is chosen, and during playback. A webcam switches to its best MJPEG format while the guest book is chosen (50 fps or more first, then the size, up to 1080p) and goes back to its photo format afterwards. A Canon is read as fast as its live view allows: Canon gives 29.97 images/s for the EOS 2000D, so its messages stay at about 30 (`docs/CANON.md`). Not yet tried with a real 60 fps webcam nor a real Canon.
+
+### Changed
+- Guest book turned off in maintenance is now off for every event. Until now an event sold with it on the website or the shop still offered it to guests. The planning says « livre d'or vidéo vendu, mais désactivé sur la borne » for such an event.
+
 ## [0.35.0] - 2026-12-28
 
 ### Changed

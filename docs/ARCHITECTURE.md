@@ -35,7 +35,7 @@ confiés à des fils qui répondent par des canaux.
 | `bs-printer` | `src/printer.rs` | `PrintRequest { job_id, printer, jpeg }` | `PrintEvent::Submitted` ou `Failed` | Windows : GDI ; macOS / Linux : commande `lp`. |
 | Recherche d'appareils | `src/devices.rs` | — | `DeviceInventory` (caméras, imprimantes, imprimante par défaut) | Lancé à l'ouverture de la maintenance et sur « Actualiser ». |
 | `theme-import` | `src/kiosk/admin.rs` | chemin d'un ZIP | identifiant du thème ou erreur | Un seul à la fois. |
-| `bs-record` | `src/guestbook.rs` | `RecordFrame` (JPEG du live, canal borné à 30) + son du micro | `RecordResult` (`Saved`, `TooShort`, `Failed`) | Vit le temps d'un message du livre d'or. Écrit l'AVI en flux. |
+| `bs-record` | `src/guestbook.rs` | `RecordFrame` (JPEG du live, canal borné à 60) + son du micro | `RecordResult` (`Saved`, `TooShort`, `Failed`) | Vit le temps d'un message du livre d'or. Écrit l'AVI en flux. |
 | `bs-playback` | `src/guestbook.rs` | fichier AVI | une image RGBA à la fois (`Player::take_frame`) | Cadencé par la position du son (`audio::Speaker`). |
 | Micro (rappel `cpal`) | `src/audio.rs` | — | crête (jauge) + échantillons 48 kHz mono | Ouvert uniquement sur les écrans du livre d'or. |
 

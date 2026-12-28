@@ -61,7 +61,7 @@ Nouvelle carte **Livre d'or vidéo** dans la page Événements (après « Séanc
 
 | Réglage | Composant | Défaut | Détail |
 | --- | --- | --- | --- |
-| Livre d'or vidéo | `toggle` | désactivé | Affiche le mode sur le live. |
+| Livre d'or vidéo | `toggle` | désactivé | Affiche le mode sur le live. Désactivé, il n'est proposé pour aucun événement, même vendu avec ; activé, il est masqué pour un événement vendu sans. |
 | Durée maximale | `stepper` 10 → 30 s, pas de 5 s | 30 s | « 0 à 30 s au choix » : l'invité arrête quand il veut, la borne arrête à cette durée. |
 | Durée minimale | — | 2 s | Fixe. Un message plus court est jeté (toucher accidentel). |
 | Destinataire | Champ de texte | vide | Affiché aux invités : « Un message pour {destinataire} ». Vide → nom de l'événement en cours. |
@@ -199,7 +199,7 @@ Pas de compteur de tirages.
 - Si la source n'est pas MJPEG (webcam en YUYV, caméra simulée sans JPEG…), le fil
   caméra encode l'image décodée en JPEG qualité 80 avec `mozjpeg` (déjà présent) —
   plus coûteux, à mesurer ; la webcam de la borne doit être réglée en MJPEG.
-- Cadence : celle de la caméra (30 img/s visés). Les horodatages servent à calculer la
+- Cadence : celle de la caméra, 60 img/s au plus (§ 17). Les horodatages servent à calculer la
   cadence réelle écrite dans l'en-tête AVI à la fermeture.
 
 ### 6.2 Son
@@ -227,7 +227,7 @@ Pas de compteur de tirages.
 - Fichier écrit sous un nom provisoire `.part`, renommé à la fin (`finish`). Un fichier
   `.part` trouvé au démarrage est réparé si possible (index reconstruit), sinon supprimé
   et journalisé.
-- Le fil `bs-record` vit le temps d'un enregistrement. Canal vidéo borné à 30 images
+- Le fil `bs-record` vit le temps d'un enregistrement. Canal vidéo borné à 60 images
   (1 s) ; si plein, l'image est sautée et comptée (journal).
 - Dossier : `sessions/<dossier-événement>/guestbook/message-AAAAMMJJ-HHMMSS.avi` +
   `message-…-apercu.jpg` (première image, pour la maintenance et l'écran de remerciement)
@@ -366,3 +366,18 @@ calcul par seconde de message sur la borne : jamais pendant l'événement, et un
 n'est pas refaite. La liste de la maintenance ne montre que les originaux ; supprimer un
 message supprime aussi sa copie encadrée. Voir `EVENT_FRAMES.md` § 13.
 
+
+## 17. Jusqu'à 60 images par seconde (0.36.0)
+
+- Dès que « Livre d'or » est choisi sur le live, la borne envoie `CameraCommand::SetVideo(true)` :
+  le live, l'enregistrement et la relecture passent à 60 img/s au plus. Retour au réglage
+  « Fluidité du live » dès que l'invité revient à la photo.
+- **Webcam** : `FrameSource::set_video` choisit le meilleur format MJPEG 16:9 entre 720p et 1080p :
+  50 img/s ou plus d'abord, puis la taille. Le format photo est remis ensuite. Si la webcam
+  refuse ou se coupe dans ce format, elle n'est plus changée jusqu'au redémarrage.
+- **Canon** : la visée est lue aussi vite que l'appareil la donne, 29,97 img/s sur le 2000D
+  d'après Canon. Une image relue deux fois n'est écrite qu'une fois.
+- Un message pèse environ deux fois plus lourd à 60 img/s qu'à 30, et sa copie encadrée
+  demande deux fois plus de calcul à l'export.
+- Mesures : `docs/GUEST_UI.md`, « Guest book at 60 images/s ». Pas encore essayé avec une vraie
+  webcam 60 img/s ni avec un vrai Canon.

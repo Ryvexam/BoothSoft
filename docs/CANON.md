@@ -19,6 +19,9 @@ jamais à ces fichiers.
 - Live de l'appareil, photo en pleine résolution transférée à l'ordinateur (JPEG de
   l'appareil gardé tel quel comme original). Taille : `BOOTHSOFT_CANON_SIZE` = `S1`
   (défaut, 2976×1984), `M`, `L` ou `keep`.
+- **Livre d'or vidéo** : les images de la visée, au rythme de l'appareil (29,97 img/s sur le
+  2000D d'après Canon). Le 720p à 50/60 img/s du 2000D n'existe que dans ses propres films,
+  enregistrés sur sa carte mémoire : BoothSoft ne les utilise pas.
 - **Mise au point** : par défaut, celle réglée **une fois sur l'appareil** (objectif sur
   **MF** : faire le point sur une personne à la place des invités, puis passer en MF). En
   option (Maintenance › Caméra › « Mise au point automatique », désactivée par défaut) :

@@ -225,7 +225,7 @@ impl Recording {
         let mut n = 2;
         while video.exists() { video = dir.join(format!("message-{}-{n}.avi", now.format("%Y%m%d-%H%M%S"))); n += 1; }
         // One second of frames at most waits for the disk.
-        let (frames_tx, frames) = mpsc::sync_channel::<RecordFrame>(30);
+        let (frames_tx, frames) = mpsc::sync_channel::<RecordFrame>(60);
         let (done_tx, done) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let stopping = Arc::clone(&stop);

@@ -224,6 +224,8 @@ pub struct Kiosk {
     event_export: Option<EventExport>,
     /// Guest's choice on the live view: single photo (default), burst or guest book.
     guest_mode: GuestMode,
+    /// Last [`CameraCommand::SetVideo`] sent: the guest book is chosen on the live view.
+    video_mode: bool,
     /// Guest-book screens' state (microphone, recording, playback).
     guestbook: Option<guestbook::GuestBook>,
     /// Thank-you screen after a guest-book message: its recipient.
@@ -323,7 +325,7 @@ impl Kiosk {
             failed_pin_attempts: 0, pin_blocked_until: None,
             active_filter: PhotoFilter::Original, preview_filtered: None,
             frames: [None, None], silhouettes: [None, None], frame_path_loaded: String::new(), frame_checked: Instant::now(), event_cache: std::cell::RefCell::new(None), guest_portrait: false,
-            art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, photos: None, event_export: None, guest_mode: GuestMode::Photo, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), brightness_note: None, upload: admin::UploadAdmin::default(), shop: admin::ShopAdmin::default(), update: admin::UpdateAdmin::default(), keyboard: admin::TouchKeyboard::default(), update_channel, update_confirmed: false, autostart: None,
+            art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, photos: None, event_export: None, guest_mode: GuestMode::Photo, video_mode: false, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), brightness_note: None, upload: admin::UploadAdmin::default(), shop: admin::ShopAdmin::default(), update: admin::UpdateAdmin::default(), keyboard: admin::TouchKeyboard::default(), update_channel, update_confirmed: false, autostart: None,
             admin_taps: (0, Instant::now()), notice: None, review_title: 0,
             live: None, live_checked: false, fullscreen_check: (Instant::now() + Duration::from_millis(800), 0, 0), numeral: ui::BigNumeral::default(), renderer: String::new(),
         }
@@ -353,6 +355,7 @@ impl Kiosk {
                 CameraEvent::Lost(error) => {
                     self.status = format!("Camera lost: {error}");
                     self.camera_lost = true;
+                    self.guest_mode = GuestMode::Photo;
                     // Guests see the pause screen instead of a frozen picture; any
                     // countdown or video message in progress is abandoned (photos taken stay).
                     if matches!(self.screen, Screen::Ready | Screen::Countdown | Screen::MicCheck | Screen::Recording) {
@@ -368,6 +371,12 @@ impl Kiosk {
                     if self.screen == Screen::Error { self.error_since = None; self.finish_session(); }
                 }
             }
+        }
+        // Guest book chosen: smoother live view, from the choice to the end of the message.
+        let video = self.guest_mode == GuestMode::GuestBook;
+        if video != self.video_mode {
+            self.video_mode = video;
+            self.camera.send(CameraCommand::SetVideo(video));
         }
         if let Some(preview) = self.camera.take_preview() {
             let shown = !self.storage.settings.demo_mode && matches!(self.screen, Screen::Ready | Screen::Countdown | Screen::MicCheck | Screen::Recording);
@@ -623,10 +632,10 @@ impl Kiosk {
         self.storage.settings.print_enabled && self.current_event().prints != Some(0)
     }
 
-    /// Video guest book for the guests right now: what the current website booking was sold
-    /// with, else the booth's own setting.
+    /// Video guest book for the guests right now: turned on in maintenance, and not left out
+    /// of the current booking. Off in maintenance is off for every event.
     fn guestbook_on(&self) -> bool {
-        self.current_event().guestbook.unwrap_or(self.storage.settings.guestbook_enabled)
+        self.storage.settings.guestbook_enabled && self.current_event().guestbook != Some(false)
     }
 
     /// Event the next print is charged to: the guest's session, else the current one.

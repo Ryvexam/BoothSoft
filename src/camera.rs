@@ -17,6 +17,9 @@ use std::{
 
 /// 30 FPS target for a fluid mirror; drivers may deliver less in low light.
 pub const PREVIEW_INTERVAL: Duration = Duration::from_millis(33);
+/// Guest book: up to 60 FPS, on screen and in the file. The camera sets the real pace
+/// (a Canon EOS 2000D's live view gives about 30).
+pub const VIDEO_INTERVAL: Duration = Duration::from_micros(16_667);
 /// Longest edge of the preview when it is drawn through egui textures (CPU fallback).
 pub const PREVIEW_WIDTH: u32 = 854;
 
@@ -130,6 +133,9 @@ pub enum CameraCommand {
     SetFrameRate(u8),
     /// Photo brightness in thirds of a stop; applied now and at every (re)connection.
     SetBrightness(i8),
+    /// Guest book chosen: the best moving picture the camera has, up to 60 FPS
+    /// ([`FrameSource::set_video`]). `false`: back to the photo settings.
+    SetVideo(bool),
     /// Sleep (attract screen): decode 4 frames/s, display nothing, and report
     /// `CameraEvent::Motion` when someone walks up to the booth.
     SetSleep(bool),
@@ -261,6 +267,10 @@ pub trait FrameSource {
     /// JPEG bytes of the last frame read, when the source delivers JPEG and
     /// [`keep_jpeg`](Self::keep_jpeg) is on.
     fn last_jpeg(&self) -> Option<&[u8]> { None }
+    /// Guest-book video (`true`) or photos (`false`): a device with several stream formats
+    /// switches to the smoothest one. On failure the source goes back to its photo format.
+    /// Default: nothing (a single live stream, read as fast as it comes).
+    fn set_video(&mut self, _video: bool) -> Result<(), String> { Ok(()) }
     /// Takes the photo. Default: one accurately decoded frame of the live stream.
     fn capture(&mut self) -> Result<Captured, String> {
         let mut buffer = Vec::new();
@@ -311,7 +321,9 @@ fn read_preview(source: &mut dyn FrameSource, mut buffer: Vec<u8>) -> Result<Rgb
 }
 
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-struct DeviceSource(nokhwa::Camera, Option<Vec<u8>>);
+/// The webcam, the last JPEG kept for the recorder, and the photo format to go back to
+/// while the guest book has switched it ([`FrameSource::set_video`]).
+struct DeviceSource(nokhwa::Camera, Option<Vec<u8>>, Option<nokhwa::utils::CameraFormat>);
 
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
 impl FrameSource for DeviceSource {
@@ -344,6 +356,51 @@ impl FrameSource for DeviceSource {
     fn keep_jpeg(&mut self, keep: bool) { self.1 = keep.then(Vec::new); }
 
     fn last_jpeg(&self) -> Option<&[u8]> { self.1.as_deref().filter(|b| !b.is_empty()) }
+
+    fn set_video(&mut self, video: bool) -> Result<(), String> {
+        use nokhwa::utils::{CameraFormat, FrameFormat};
+        let current = self.0.camera_format();
+        let wanted = if video {
+            let formats = self.0.compatible_camera_formats().map_err(|error| error.to_string())?;
+            // MJPEG only: recorded as it comes, whatever the size.
+            let sizes: Vec<_> = formats.iter().filter(|f| f.format() == FrameFormat::MJPEG)
+                .map(|f| (f.width(), f.height(), f.frame_rate())).collect();
+            let Some((width, height, fps)) = best_video_format(&sizes) else { return Ok(()) };
+            self.2.get_or_insert(current);
+            CameraFormat::new_from(width, height, FrameFormat::MJPEG, fps)
+        } else {
+            let Some(photo) = self.2.take() else { return Ok(()) };
+            photo
+        };
+        if wanted == current { return Ok(()); }
+        let result = self.switch_format(wanted);
+        if result.is_err() && video {
+            self.2 = None;
+            self.switch_format(current)?;
+        }
+        result
+    }
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+impl DeviceSource {
+    fn switch_format(&mut self, format: nokhwa::utils::CameraFormat) -> Result<(), String> {
+        use nokhwa::utils::{RequestedFormat, RequestedFormatType};
+        self.0.stop_stream().map_err(|error| error.to_string())?;
+        self.0.set_camera_requset(RequestedFormat::new::<nokhwa::pixel_format::RgbFormat>(RequestedFormatType::Exact(format)))
+            .map_err(|error| error.to_string())?;
+        self.0.open_stream().map_err(|error| error.to_string())?;
+        crate::log::info(format!("Camera format: {format}"));
+        Ok(())
+    }
+}
+
+/// Stream for the guest book among a webcam's (width, height, FPS): 16:9 like the frame's
+/// window, 720p to 1080p. 50 FPS or more comes first, then the size, then the rate.
+fn best_video_format(formats: &[(u32, u32, u32)]) -> Option<(u32, u32, u32)> {
+    formats.iter().copied()
+        .filter(|&(w, h, fps)| w * 9 == h * 16 && (720..=1080).contains(&h) && (24..=60).contains(&fps))
+        .max_by_key(|&(_, h, fps)| (fps >= 50, h, fps))
 }
 
 /// Pre-encoded 1280x720 MJPEG loop (moving shapes), decoded per frame exactly
@@ -637,7 +694,7 @@ fn open_webcam(index: u32) -> Result<Box<dyn FrameSource>, String> {
             RequestedFormat::new::<RgbFormat>(RequestedFormatType::AbsoluteHighestResolution)))
         .map_err(|error| format!("Camera {index}: {error}"))
         .and_then(|mut opened| match opened.open_stream() {
-            Ok(()) => Ok(Box::new(DeviceSource(opened, None)) as Box<dyn FrameSource>),
+            Ok(()) => Ok(Box::new(DeviceSource(opened, None, None)) as Box<dyn FrameSource>),
             Err(error) => Err(format!("Camera stream: {error}")),
         })
 }
@@ -682,6 +739,10 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
     let mut next_preview = Instant::now();
     let mut recorder: Option<SyncSender<RecordFrame>> = None;
     let mut record_dropped = 0u32;
+    let mut recorded: Option<(Vec<u8>, Instant)> = None;
+    // Guest book: faster live view; a device lost in its video format is not switched again.
+    let mut video = false;
+    let mut video_refused = false;
     // Self-repair (ROADMAP Z2/B1): the camera asked for, when it was lost, next attempt.
     let mut wanted: Option<(String, u32)> = None;
     let mut lost_since: Option<Instant> = None;
@@ -710,6 +771,14 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
             for at in [idle_at, keep_alive_at].into_iter().flatten() { deadline = Some(deadline.map_or(at, |d| d.min(at))); }
         }
         let command = match deadline {
+            // At 60 FPS the channel's wait is too coarse on Windows (≈ 15 ms steps).
+            Some(at) if video && at.saturating_duration_since(Instant::now()) <= VIDEO_INTERVAL => {
+                thread::sleep(at.saturating_duration_since(Instant::now()));
+                commands.try_recv().map_err(|error| match error {
+                    mpsc::TryRecvError::Empty => mpsc::RecvTimeoutError::Timeout,
+                    mpsc::TryRecvError::Disconnected => mpsc::RecvTimeoutError::Disconnected,
+                })
+            }
             Some(at) => commands.recv_timeout(at.saturating_duration_since(Instant::now())),
             None => commands.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected),
         };
@@ -829,6 +898,16 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
             Ok(CameraCommand::SetFrameRate(fps)) => {
                 interval = Duration::from_millis(1_000 / u64::from(fps.clamp(10, 30)));
             }
+            Ok(CameraCommand::SetVideo(enabled)) => {
+                video = enabled;
+                next_preview = Instant::now();
+                if let Some(device) = camera.as_mut().filter(|_| !video_refused) {
+                    if let Err(error) = device.set_video(enabled) {
+                        crate::log::info(format!("Camera: video format refused ({error})"));
+                        video_refused = true;
+                    }
+                }
+            }
             Ok(CameraCommand::SetPreviewEnabled(enabled)) => {
                 preview_enabled = enabled;
                 gate.reset();
@@ -849,6 +928,7 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
                     crate::log::info(format!("Guest book: {record_dropped} frame(s) skipped (recorder busy)"));
                 }
                 record_dropped = 0;
+                recorded = None;
                 recorder = sink;
                 if let Some(device) = camera.as_mut() { device.keep_jpeg(recorder.is_some()); }
             }
@@ -928,7 +1008,15 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
                 }
                 if let Some(sink) = recorder.as_ref() {
                     // Every frame is recorded, moving or not (no motion gate).
-                    if let Some(jpeg) = record_jpeg(device.as_ref(), &frame) {
+                    // Read faster than the camera delivers, the same image comes twice: kept
+                    // once, unless the camera stalls (the message then keeps its length).
+                    let repeated = recorded.as_ref().is_some_and(|(last, at)| now.duration_since(*at) < Duration::from_millis(100)
+                        && device.last_jpeg() == Some(last.as_slice()));
+                    if let Some(jpeg) = (!repeated).then(|| record_jpeg(device.as_ref(), &frame)).flatten() {
+                        let (kept, at) = recorded.get_or_insert_with(|| (Vec::new(), now));
+                        kept.clear();
+                        kept.extend_from_slice(&jpeg);
+                        *at = now;
                         let item = RecordFrame { jpeg, width: frame.width(), height: frame.height(), at: now };
                         match sink.try_send(item) {
                             Ok(()) => {}
@@ -951,12 +1039,14 @@ fn camera_loop(commands: Receiver<CameraCommand>, events: SyncSender<CameraEvent
             }
             // Schedule from the previous deadline, not from "now": decode time
             // must not stretch the period (30 fps stays 30 fps, not 27).
-            next_preview = (next_preview + interval).max(Instant::now());
+            next_preview = (next_preview + if video { VIDEO_INTERVAL } else { interval }).max(Instant::now());
         }
         if camera.is_some() && read_failures >= LOST_AFTER_FAILURES {
             // The camera stopped answering: drop it and reconnect in the background.
             crate::log::info(format!("Camera lost ({last_read_error}); reconnecting"));
             camera = None;
+            video_refused |= video;
+            video = false;
             read_failures = 0;
             (resting, idle_at, keep_alive_at) = (false, None, None);
             if let Ok(mut slot) = preview.lock() { *slot = None; }
@@ -998,6 +1088,58 @@ mod tests {
     fn preview_budget_is_bounded() {
         assert!(PREVIEW_INTERVAL >= Duration::from_millis(33));
         const { assert!(PREVIEW_WIDTH <= 1280) };
+    }
+
+    #[test]
+    fn the_guest_book_prefers_60_fps_then_the_size() {
+        let both = [(1920, 1080, 30), (1280, 720, 60), (1280, 720, 30), (640, 480, 60), (1280, 960, 60)];
+        assert_eq!(best_video_format(&both), Some((1280, 720, 60)));
+        assert_eq!(best_video_format(&[(1280, 720, 60), (1920, 1080, 60), (3840, 2160, 60)]), Some((1920, 1080, 60)));
+        assert_eq!(best_video_format(&[(1280, 720, 30), (1920, 1080, 30)]), Some((1920, 1080, 30)));
+        assert_eq!(best_video_format(&[(640, 480, 30), (1920, 1080, 5)]), None);
+    }
+
+    /// Frames recorded in one second, and how many of them differ from the one before.
+    fn record_a_second(per_image: usize) -> usize {
+        struct Repeating(SyntheticSource, usize, usize);
+        impl FrameSource for Repeating {
+            fn read(&mut self, buffer: &mut Vec<u8>, rgba: bool) -> Result<(u32, u32), String> {
+                self.1 += 1;
+                if !self.1.is_multiple_of(self.2) { self.0.next = self.0.last; }
+                self.0.read(buffer, rgba)
+            }
+            fn last_jpeg(&self) -> Option<&[u8]> { self.0.last_jpeg() }
+        }
+        struct Provider(usize);
+        impl CameraProvider for Provider {
+            fn id(&self) -> &'static str { "test-video" }
+            fn detect(&self) -> Vec<CameraDevice> { Vec::new() }
+            fn open(&self, _device: &CameraDevice) -> Result<Box<dyn FrameSource>, String> { Ok(Box::new(Repeating(SyntheticSource::new(), 0, self.0))) }
+        }
+        let worker = CameraWorker::new(Arc::new(|| {}), Arc::new(vec![Box::new(Provider(per_image))]));
+        worker.send(CameraCommand::Start { provider: "test-video".into(), index: 0 });
+        worker.send(CameraCommand::SetVideo(true));
+        while !matches!(worker.rx.recv_timeout(Duration::from_secs(20)).expect("camera opened"), CameraEvent::Connected) {}
+        let (sink, frames) = mpsc::sync_channel(200);
+        worker.send(CameraCommand::Record(Some(sink)));
+        let first = frames.recv_timeout(Duration::from_secs(5)).expect("a frame");
+        let (mut count, mut last) = (1, first.jpeg);
+        while let Ok(frame) = frames.recv_timeout(Duration::from_secs(1)) {
+            if frame.at.duration_since(first.at) >= Duration::from_secs(1) { break; }
+            assert!(frame.jpeg != last, "the same image is not recorded twice");
+            last = frame.jpeg;
+            count += 1;
+        }
+        count
+    }
+
+    #[test]
+    fn guest_book_records_above_30_fps_without_repeats() {
+        // Loose bounds: test machines are slow and shared. 60 and 30 are expected.
+        let full = record_a_second(1);
+        assert!((36..=62).contains(&full), "{full} images in a second");
+        let half = record_a_second(2);
+        assert!((18..=32).contains(&half), "a 30 FPS camera read at 60: {half} images in a second");
     }
 
     #[test]

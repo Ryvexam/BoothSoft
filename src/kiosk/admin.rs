@@ -1233,6 +1233,7 @@ impl Kiosk {
         self.poll_frames_download();
         let downloading = self.frames_downloading();
         let ready = self.upload_ready();
+        let guestbook_enabled = self.storage.settings.guestbook_enabled;
         card(ui, pal, tr!(fr: "Planning", en: "Schedule"), tr!(fr: "Touchez un jour pour voir et modifier ses événements. Un événement est utilisé toute sa journée, jusqu’à 6 h le lendemain matin : la borne allumée ce jour-là imprime pour lui.", en: "Tap a day to see and edit its events. An event is used all day, until 6 am the next morning: a booth switched on that day prints for it."), |ui| {
             let count = self.storage.settings.events.len();
             if let Some(day) = calendar(ui, pal, &self.storage.settings.events, &active, now, &mut month, selected) {
@@ -1281,7 +1282,7 @@ impl Kiosk {
                         (None, None) => String::new(),
                         (prints, guestbook) => {
                             let prints = match prints { Some(0) => tr!(fr: "sans tirage", en: "no prints").to_string(), Some(n) => tr!(fr: format!("{n} tirages"), en: format!("{n} prints")), None => String::new() };
-                            let book = match guestbook { Some(true) => tr!(fr: "livre d'or vidéo", en: "video guest book"), Some(false) => tr!(fr: "sans livre d'or", en: "no guest book"), None => "" };
+                            let book = match guestbook { Some(true) if !guestbook_enabled => tr!(fr: "livre d'or vidéo vendu, mais désactivé sur la borne", en: "video guest book sold, but off on this booth"), Some(true) => tr!(fr: "livre d'or vidéo", en: "video guest book"), Some(false) => tr!(fr: "sans livre d'or", en: "no guest book"), None => "" };
                             format!("\n{}", [prints.as_str(), book].iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join(" · "))
                         }
                     };
@@ -1836,7 +1837,7 @@ pub(super) struct GuestBookAdmin {
 impl Kiosk {
     fn card_guestbook(&mut self, ui: &mut egui::Ui, pal: &Pal) {
         card(ui, pal, tr!(fr: "Livre d'or vidéo", en: "Video guest book"), tr!(fr: "Option à débloquer : les invités laissent un message vidéo avec le son (30 s au plus) pour l'organisateur.", en: "Optional feature: guests leave a video message with sound (30 s max) for the host."), |ui| {
-            row(ui, pal, tr!(fr: "Activer le livre d'or", en: "Turn on the guest book"), tr!(fr: "Ajoute « Livre d'or » au sélecteur du live (« Une photo » reste présélectionnée).", en: "Adds “Guest book” to the live view's mode switch (“Single photo” stays preselected)."), |ui| {
+            row(ui, pal, tr!(fr: "Activer le livre d'or", en: "Turn on the guest book"), tr!(fr: "Ajoute « Livre d'or » au sélecteur du live (« Une photo » reste présélectionnée). Désactivé, il n'est proposé pour aucun événement.", en: "Adds “Guest book” to the live view's mode switch (“Single photo” stays preselected). When off, no event offers it."), |ui| {
                 toggle(ui, pal, &mut self.storage.settings.guestbook_enabled);
             });
             if !self.storage.settings.guestbook_enabled { return; }
