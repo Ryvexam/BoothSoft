@@ -13,6 +13,7 @@ Sans cloud, sans abonnement, sans opérateur — sur un petit mini-PC.
 <a href="LICENSE"><img alt="Licence : CPAL-1.0" src="https://img.shields.io/badge/licence-CPAL%201.0-2563eb?style=for-the-badge"></a>
 <img alt="100 % Rust" src="https://img.shields.io/badge/100%25-Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white">
 <img alt="Hors ligne" src="https://img.shields.io/badge/fonctionne-hors%20ligne-16a34a?style=for-the-badge">
+<img alt="En production" src="https://img.shields.io/badge/statut-en%20production-16a34a?style=for-the-badge">
 
 <a href="https://github.com/Ryvexam/BoothSoft/actions/workflows/release.yml"><img alt="Version signée" src="https://img.shields.io/github/actions/workflow/status/Ryvexam/BoothSoft/release.yml?branch=main&label=version%20sign%C3%A9e&logo=github"></a>
 <a href="https://github.com/Ryvexam/BoothSoft/actions/workflows/architecture.yml"><img alt="Architecture" src="https://img.shields.io/github/actions/workflow/status/Ryvexam/BoothSoft/architecture.yml?branch=main&label=architecture&logo=github"></a>
@@ -42,6 +43,10 @@ Les suites commerciales de photobooth sont complètes, mais elles demandent un
 abonnement, un compte et une machine confortable. BoothSoft part de ce dont un loueur a
 vraiment besoin : **une borne qu'on allume et qui tient seule toute une soirée**.
 
+> [!NOTE]
+> **En production.** BoothSoft fait tourner les bornes de location [Dôm'Booth](https://dombooth.com)
+> lors de vrais mariages, anniversaires et soirées d'entreprise, sur des mini-PC Windows.
+
 | | | |
 | :--- | :--- | :--- |
 | 🔌 **Hors ligne par conception**<br>Ni compte, ni cloud, ni port ouvert, ni télémétrie. | 🪶 **Ultra léger**<br>0 % de CPU au repos, environ 140 Mo de RAM, un seul exécutable natif. | 👆 **Pensé pour le doigt**<br>Grandes cibles, animations courtes au toucher, aucun clavier nulle part. |
@@ -55,10 +60,11 @@ vraiment besoin : **une borne qu'on allume et qui tient seule toute une soirée*
 **Pour les invités**
 
 - 📷 **Live** à 30 images/s, en miroir, qui montre exactement ce qui sera imprimé
+- 🔲 **Contour du cadre** sur le live, pour que les invités sachent où se placer
 - 🎨 **6 filtres en temps réel**, chacun en vignette animée
 - ⚡ **Une photo ou rafale** (3 à 10 photos, une pose différente à chaque fois)
 - 🖨️ **Choix des tirages** après une rafale, nombre d'exemplaires par photo
-- 🖼️ **Cadres** paysage et portrait, un par événement
+- 🖼️ **Cadres** paysage et portrait, un par événement ; la photo remplit toujours tout le tirage
 - 🎥 **Livre d'or vidéo** (en option) : un petit message avec le son pour les mariés
 - 🌍 **Français et anglais**, selon la langue de l'ordinateur
 
@@ -67,6 +73,7 @@ vraiment besoin : **une borne qu'on allume et qui tient seule toute une soirée*
 **Pour l'exploitant**
 
 - 🗓️ **Calendrier du mois** : chaque événement a ses jours, son dossier de photos et son quota de tirages
+- 📁 **Un dossier par événement** : les originaux, les tirages encadrés dans `cadre/`, les vidéos dans `guestbook/`, prêts à remettre au client
 - 🔁 **Synchronisation avec votre site** (en option) : réservations, tirages vendus et cadres
 - 🛒 **Boutique en ligne** (en option) : les locations payées sur WooCommerce, PrestaShop ou
   Shopify arrivent dans le calendrier — [branchement](docs/specs/SHOP_ORDERS.md)
@@ -216,7 +223,7 @@ Détails : [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
 | Live 30 images/s, scène fixe | ~19 % | ~140 Mo |
 | Live 30 images/s, scène qui bouge | ~48 % | ~140 Mo |
 
-Avec une puce graphique, le rendu quitte le CPU. Pas encore mesuré sur une vraie borne.
+Avec une puce graphique, le rendu quitte le CPU.
 
 </details>
 
@@ -237,16 +244,15 @@ BoothSoft/
 
 ## 🧭 Feuille de route
 
-> [!WARNING]
-> **Windows** est la cible principale, mais le développement et les mesures se font
-> sous macOS et Linux. La validation sur une vraie borne est en cours.
-
 - [x] Live, filtres, une photo et rafale, choix des tirages
 - [x] Calendrier des événements, dossiers, quotas et cadres par événement, synchronisation avec le site
 - [x] Gardien, mode sans échec, mises à jour signées en un bouton avec retour arrière
 - [x] Canon EOS en USB, imprimante auto-gérée, copie sur clé USB
 - [x] Livre d'or vidéo, français et anglais
 - [x] Tri et suppression des photos depuis la maintenance
+- [x] Contour du cadre sur le live, un dossier par événement
+- [x] Locations payées sur WooCommerce, PrestaShop et Shopify dans le calendrier
+- [x] Thème de Noël inclus, icône de l'appli livrée avec les mises à jour
 - [ ] Éditeur de thème et fabrication de cadres intégrés
 - [ ] Autres langues : espagnol, chinois
 

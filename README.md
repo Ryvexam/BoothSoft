@@ -13,6 +13,7 @@ No cloud, no subscription, no operator — on a modest mini-PC.
 <a href="LICENSE"><img alt="License: CPAL-1.0" src="https://img.shields.io/badge/license-CPAL%201.0-2563eb?style=for-the-badge"></a>
 <img alt="100% Rust" src="https://img.shields.io/badge/100%25-Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white">
 <img alt="Offline first" src="https://img.shields.io/badge/works-offline-16a34a?style=for-the-badge">
+<img alt="In production" src="https://img.shields.io/badge/status-in%20production-16a34a?style=for-the-badge">
 
 <a href="https://github.com/Ryvexam/BoothSoft/actions/workflows/release.yml"><img alt="Release build" src="https://img.shields.io/github/actions/workflow/status/Ryvexam/BoothSoft/release.yml?branch=main&label=signed%20release&logo=github"></a>
 <a href="https://github.com/Ryvexam/BoothSoft/actions/workflows/architecture.yml"><img alt="Architecture check" src="https://img.shields.io/github/actions/workflow/status/Ryvexam/BoothSoft/architecture.yml?branch=main&label=architecture&logo=github"></a>
@@ -42,6 +43,10 @@ Commercial photo booth suites are feature-rich, but they expect a subscription, 
 account and a comfortable machine. BoothSoft starts from what a rental business
 actually needs: **a booth that powers on and works alone for a whole evening**.
 
+> [!NOTE]
+> **In production.** BoothSoft runs the [Dôm'Booth](https://dombooth.com) rental booths
+> at real weddings, parties and corporate events, on Windows mini-PCs.
+
 | | | |
 | :--- | :--- | :--- |
 | 🔌 **Offline by design**<br>No account, no cloud, no open port, no telemetry. | 🪶 **Featherweight**<br>0 % CPU when idle, about 140 MB of RAM, one native executable. | 👆 **Built for fingers**<br>Large targets, short touch-driven animations, no keyboard anywhere. |
@@ -55,10 +60,11 @@ actually needs: **a booth that powers on and works alone for a whole evening**.
 **For guests**
 
 - 📷 **Live view** at 30 fps, mirrored, showing exactly what will be printed
+- 🔲 **Frame outline** over the live view, so guests know where to stand before the shot
 - 🎨 **6 real-time filters**, each previewed as a live thumbnail
 - ⚡ **Single photo or burst** (3–10 shots, a new pose prompt each time)
 - 🖨️ **Pick prints** after a burst, copies per photo
-- 🖼️ **Print frames** in landscape and portrait, one per event
+- 🖼️ **Print frames** in landscape and portrait, one per event; the photo always fills the whole print
 - 🎥 **Video guest book** (optional): a short message with sound for the hosts
 - 🌍 **English and French**, following the computer's language
 
@@ -67,6 +73,7 @@ actually needs: **a booth that powers on and works alone for a whole evening**.
 **For the operator**
 
 - 🗓️ **Month calendar** of events: each event owns its days, photo folder and print quota
+- 📁 **One folder per event**: originals, framed prints in `cadre/`, videos in `guestbook/`, ready to hand over
 - 🔁 **Website sync** (optional): bookings, prints sold and frames come from your own site
 - 🛒 **Online shop** (optional): rentals paid on WooCommerce, PrestaShop or Shopify land in the calendar — [setup](docs/specs/SHOP_ORDERS.md)
 - 🧹 **Photo review**: browse an event's photos and delete the ones that must not be kept or sent
@@ -212,7 +219,7 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
 | Live view 30 fps, still scene | ~19 % | ~140 MB |
 | Live view 30 fps, moving scene | ~48 % | ~140 MB |
 
-With a GPU, rendering leaves the CPU. Not yet measured on real booth hardware.
+With a GPU, rendering leaves the CPU.
 
 </details>
 
@@ -233,16 +240,15 @@ BoothSoft/
 
 ## 🧭 Roadmap
 
-> [!WARNING]
-> **Windows** is the main target, but development and measurements happen on macOS and
-> Linux. Real booth hardware validation is ongoing.
-
 - [x] Live view, filters, single photo and burst, print picker
 - [x] Event calendar, per-event folders, quotas and frames, website sync
 - [x] Watchdog, safe mode, signed one-button updates with rollback
 - [x] Canon EOS over USB, self-managed printer, USB backup
 - [x] Video guest book, English and French
 - [x] Photo review and deletion from maintenance
+- [x] Frame outline on the live view, one folder per event
+- [x] Paid rentals from WooCommerce, PrestaShop and Shopify in the calendar
+- [x] Bundled Christmas theme, app icon carried by updates
 - [ ] Built-in theme editor and frame maker
 - [ ] More languages: Spanish, Chinese
 
