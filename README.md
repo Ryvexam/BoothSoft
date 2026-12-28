@@ -223,9 +223,10 @@ With a GPU, rendering leaves the CPU. Not yet measured on real booth hardware.
 BoothSoft/
 └── sessions/
     └── 2026-11-14-mariage-lea-hugo/      one folder per event
-        └── 20261114-203512-…/            one folder per session
-            ├── photo-01.jpg              the original
-            └── photo-01-cadre.jpg        the printed version, with the frame
+        ├── 20261114-203512-01.jpg        the original photos (date, time, number)
+        ├── cadre/
+        │   └── 20261114-203512-01.jpg    the same photo as printed, with the frame
+        └── guestbook/                    the guest book videos
 ```
 
 </details>

@@ -309,7 +309,7 @@ pub fn prepare(sessions: &Path, folder: &str, work_dir: &Path, progress: &dyn Fn
         }
     }
     let zip = work_dir.join(format!("{folder}.zip"));
-    crate::storage::export_event_zip(sessions, folder, &zip, &|done, total| progress(Phase::Zip, done as u64, total as u64))?;
+    crate::storage::export_event_zip(sessions, folder, &zip, crate::storage::ZipLayout::SideBySide, &|done, total| progress(Phase::Zip, done as u64, total as u64))?;
     let size = fs::metadata(&zip)?.len();
     // Read straight into one 1 MB buffer (a BufReader would copy twice).
     let mut file = fs::File::open(&zip)?;

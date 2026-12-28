@@ -42,5 +42,12 @@ borne Windows avec une vraie clé.
 ## Photo supprimée en maintenance (0.31.0)
 
 Une photo supprimée depuis Données & export › « Photos » est aussi effacée de la clé
-branchée (`BoothSoft-backup/sessions/<événement>/<séance>/`, original et tirage), sur un
+branchée (`BoothSoft-backup/sessions/<événement>/`, original et tirage dans `cadre/`), sur un
 fil à part, au mieux : une clé débranchée à ce moment garde sa copie.
+
+## Rangement par événement (0.35.0)
+
+La clé a la même disposition que la borne : originaux dans le dossier de l'événement,
+tirages dans `cadre/`, messages dans `guestbook/`. Une clé remplie par une version plus
+ancienne (un dossier par séance) est rangée de la même façon quand elle est branchée, par
+renommages : rien n'est recopié en double.

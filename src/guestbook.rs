@@ -3,7 +3,7 @@
 //! Video guest book: recording thread (`bs-record`), playback thread
 //! (`bs-playback`) and the message files. See `docs/specs/GUEST_BOOK.md`.
 //!
-//! Files of one message, in `sessions/<event folder>/livre-d-or/`:
+//! Files of one message, in `sessions/<event folder>/guestbook/`:
 //! `message-YYYYMMDD-HHMMSS.avi`, `…-apercu.jpg` (first frame), `….json`.
 
 use crate::audio::{MicTap, Speaker};
@@ -19,7 +19,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-pub const FOLDER: &str = "livre-d-or";
+/// Same name as `storage::GUESTBOOK_DIR`, which renames the folder of older events.
+pub const FOLDER: &str = "guestbook";
 /// Shorter messages are thrown away (a tap by mistake).
 pub const MIN_SECONDS: f64 = 2.0;
 

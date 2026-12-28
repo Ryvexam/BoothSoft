@@ -88,7 +88,7 @@ Réveil de l'interface : chaque fil reçoit une fonction qui appelle
 2. `Kiosk::accept_capture` → `PhotoCommand` au fil photo, qui :
    applique le filtre choisi, enregistre l'original (`photo-NN.jpg`, qualité 92),
    recadre à la taille du cadre et pose le cadre PNG (`compositor::compose_owned`),
-   enregistre la version imprimable (`photo-NN-cadre.jpg`, qualité 94), prépare
+   enregistre la version imprimable (`cadre/<id-séance>-NN.jpg`, qualité 94), prépare
    l'aperçu (1600 px au plus) et un fond flou minuscule.
 3. `PhotoEvent::Saved` → `storage.register_shot` → écran Review (ou vignette de rafale).
 4. Impression : `Kiosk::submit_print` réserve un tirage dans `print_jobs` (quota de
@@ -115,12 +115,19 @@ BoothSoft/
 ├── themes/<id>/                Thèmes importés (ZIP) — même format que les thèmes livrés
 └── sessions/
     ├── <dossier-événement>/    ex. 2026-11-14-mariage-lea-hugo
-    │   └── <id-séance>/
-    │       ├── session.json    Manifeste (événement, photos)
-    │       ├── photo-01.jpg    Original filtré
-    │       └── photo-01-cadre.jpg   Version imprimée (avec cadre)
+    │   ├── 20261114-203512-01.jpg        Originaux filtrés, `<id-séance>-NN.jpg`
+    │   ├── cadre/20261114-203512-01.jpg  Même nom : version imprimée (avec cadre)
+    │   ├── guestbook/                    Messages vidéo du livre d'or
+    │   └── .boothsoft/<id-séance>/session.json  Manifestes (caché, absent du ZIP et de la clé USB)
     └── <id-séance>/            Anciennes séances (avant les événements), toujours lues
 ```
+
+L'identifiant d'une séance est sa date et son heure (`-2`, `-3`… si deux séances tombent
+dans la même seconde). Avant la 0.35.0, chaque séance avait son dossier
+(`<événement>/<id-séance>/photo-01.jpg` et `photo-01-cadre.jpg`) et le livre d'or
+s'appelait `livre-d-or` : `storage::tidy_events` range ces événements au démarrage, par
+simples renommages, sans jamais écraser un fichier ; une coupure en cours de route est
+reprise au démarrage suivant.
 
 ### Réglages (`model::Settings`)
 

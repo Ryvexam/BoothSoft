@@ -769,15 +769,12 @@ pub(super) fn sync_event_frames(server: &Server, root: &std::path::Path, referen
 fn latest_photo(sessions: &std::path::Path) -> Option<image::RgbImage> {
     let mut best: Option<(std::time::SystemTime, std::path::PathBuf)> = None;
     for event in std::fs::read_dir(sessions).ok()?.filter_map(Result::ok) {
-        let Ok(session_dirs) = std::fs::read_dir(event.path()) else { continue };
-        for session in session_dirs.filter_map(Result::ok) {
-            let Ok(files) = std::fs::read_dir(session.path()) else { continue };
-            for file in files.filter_map(Result::ok) {
-                let name = file.file_name().to_string_lossy().into_owned();
-                if !(name.starts_with("photo-") && name.ends_with(".jpg") && !name.contains("cadre")) { continue; }
-                let Ok(modified) = file.metadata().and_then(|m| m.modified()) else { continue };
-                if best.as_ref().is_none_or(|(t, _)| modified > *t) { best = Some((modified, file.path())); }
-            }
+        // Originals are directly in the event folder, prints in a folder of their own.
+        let Ok(files) = std::fs::read_dir(event.path()) else { continue };
+        for file in files.filter_map(Result::ok) {
+            if !file.file_name().to_string_lossy().ends_with(".jpg") { continue; }
+            let Ok(modified) = file.metadata().and_then(|m| m.modified()) else { continue };
+            if best.as_ref().is_none_or(|(t, _)| modified > *t) { best = Some((modified, file.path())); }
         }
     }
     image::open(best?.1).ok().map(|i| i.to_rgb8())

@@ -84,11 +84,12 @@ pub fn run(extensions: Extensions) -> eframe::Result {
         eprintln!("Cannot find themes: {error}");
         std::process::exit(2);
     });
+    // Before the storage, which logs the events it rearranges.
+    crate::log::init(&crate::model::data_root());
     let mut storage = Storage::open().unwrap_or_else(|error| {
         eprintln!("Cannot initialize local storage: {error}");
         std::process::exit(2);
     });
-    crate::log::init(&storage.root);
     // An update on probation that failed three starts is undone before anything else.
     if let Some(dir) = crate::update::install_dir() {
         match crate::update::on_start(&dir) {

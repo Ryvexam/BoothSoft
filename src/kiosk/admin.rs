@@ -1787,6 +1787,7 @@ impl Kiosk {
 fn count_files(dir: &std::path::Path, total: &mut usize) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.filter_map(Result::ok) {
+        if entry.file_name().to_string_lossy().starts_with('.') { continue; }
         if entry.file_type().is_ok_and(|t| t.is_dir()) { count_files(&entry.path(), total); } else { *total += 1; }
     }
 }
@@ -2450,7 +2451,7 @@ impl Kiosk {
         let frame = self.guestbook_frame(&folder);
         let spawned = std::thread::Builder::new().name("bs-event-zip".into()).spawn(move || {
             if let Some(frame) = frame { let _ = crate::guestbook::frame_messages(&sessions.join(&name), &frame, &|_, _| {}); }
-            let result = crate::storage::export_event_zip(&sessions, &name, &target, &|i, _| {
+            let result = crate::storage::export_event_zip(&sessions, &name, &target, crate::storage::ZipLayout::Folders, &|i, _| {
                 counter.store(i, std::sync::atomic::Ordering::Relaxed);
                 wake.request_repaint_after(Duration::from_millis(100));
             }).map(|count| (count, target.clone())).map_err(|e| e.to_string());

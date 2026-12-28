@@ -120,6 +120,11 @@ impl UsbBackup {
                     let drive = removable_drives().into_iter()
                         .find(|drive| crate::disk::free_bytes(drive).is_some_and(|free| free > KEEP_FREE));
                     if let Some(drive) = drive {
+                        // Copies made before 0.35.0 take the names the photos have now, instead of
+                        // being copied a second time (once, when the key is plugged in).
+                        if status.drive.as_deref() != Some(drive.as_path()) {
+                            crate::storage::tidy_events(&drive.join(FOLDER).join("sessions"));
+                        }
                         match mirror(&data.join("sessions"), &drive.join(FOLDER).join("sessions")) {
                             Ok((copied, waiting)) => {
                                 if copied > 0 { crate::log::info(format!("USB backup: {copied} file(s) copied to {}", drive.display())); }
@@ -160,18 +165,18 @@ mod tests {
         let root = std::env::temp_dir().join(format!("boothsoft-usb-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let (source, key) = (root.join("sessions"), root.join("key"));
-        fs::create_dir_all(source.join("2026-12-05-lea-hugo/0001")).unwrap();
-        fs::write(source.join("2026-12-05-lea-hugo/0001/photo-01.jpg"), b"jpeg").unwrap();
-        fs::write(source.join("2026-12-05-lea-hugo/event.json"), b"{}").unwrap();
+        fs::create_dir_all(source.join("2026-12-05-lea-hugo/cadre")).unwrap();
+        fs::write(source.join("2026-12-05-lea-hugo/cadre/20261205-203512-01.jpg"), b"jpeg").unwrap();
+        fs::write(source.join("2026-12-05-lea-hugo/20261205-203512-01.jpg"), b"jpeg").unwrap();
         // Written just now: waits for the next round.
         let first = mirror(&source, &key).unwrap();
         assert_eq!(first, (0, 2));
         let old = SystemTime::now() - Duration::from_secs(60);
-        for file in ["2026-12-05-lea-hugo/0001/photo-01.jpg", "2026-12-05-lea-hugo/event.json"] {
+        for file in ["2026-12-05-lea-hugo/cadre/20261205-203512-01.jpg", "2026-12-05-lea-hugo/20261205-203512-01.jpg"] {
             fs::File::options().write(true).open(source.join(file)).unwrap().set_modified(old).unwrap();
         }
         assert_eq!(mirror(&source, &key).unwrap(), (2, 0));
-        assert_eq!(fs::read(key.join("2026-12-05-lea-hugo/0001/photo-01.jpg")).unwrap(), b"jpeg");
+        assert_eq!(fs::read(key.join("2026-12-05-lea-hugo/cadre/20261205-203512-01.jpg")).unwrap(), b"jpeg");
         assert_eq!(mirror(&source, &key).unwrap(), (0, 0), "nothing new: nothing copied");
         let _ = fs::remove_dir_all(&root);
     }

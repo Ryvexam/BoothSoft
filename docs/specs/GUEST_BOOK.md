@@ -229,7 +229,7 @@ Pas de compteur de tirages.
   et journalisé.
 - Le fil `bs-record` vit le temps d'un enregistrement. Canal vidéo borné à 30 images
   (1 s) ; si plein, l'image est sautée et comptée (journal).
-- Dossier : `sessions/<dossier-événement>/livre-d-or/message-AAAAMMJJ-HHMMSS.avi` +
+- Dossier : `sessions/<dossier-événement>/guestbook/message-AAAAMMJJ-HHMMSS.avi` +
   `message-…-apercu.jpg` (première image, pour la maintenance et l'écran de remerciement)
   + `message-….json` (durée, date, nombre d'images sautées, micro utilisé).
 - Après « Recommencer », les trois fichiers sont supprimés. Après « Garder », ils restent.

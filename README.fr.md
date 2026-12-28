@@ -227,9 +227,10 @@ Avec une puce graphique, le rendu quitte le CPU. Pas encore mesuré sur une vrai
 BoothSoft/
 └── sessions/
     └── 2026-11-14-mariage-lea-hugo/      un dossier par événement
-        └── 20261114-203512-…/            un dossier par séance
-            ├── photo-01.jpg              l'original
-            └── photo-01-cadre.jpg        la version imprimée, avec le cadre
+        ├── 20261114-203512-01.jpg        les photos originales (date, heure, numéro)
+        ├── cadre/
+        │   └── 20261114-203512-01.jpg    la même photo telle qu'imprimée, avec le cadre
+        └── guestbook/                    les vidéos du livre d'or
 ```
 
 </details>

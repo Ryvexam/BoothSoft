@@ -41,8 +41,8 @@ up (`wake_on_motion`, default on); a tap wakes it too.
   event is used for its whole days, from midnight until 06:00 the morning after
   its last day, so a booth switched on that day prints for it. The event covering the
   current time is used automatically, otherwise the default event. Photos are
-  stored per event: `sessions/<date>-<nom>/<séance>/photo-NN.jpg` with the
-  printed version `photo-NN-cadre.jpg` next to it. The print quota and the
+  stored per event: `sessions/<date>-<nom>/<date>-<heure>-NN.jpg` with the
+  printed version under the same name in `cadre/`, and the guest book in `guestbook/`. The print quota and the
   session limit apply per event. Sessions saved before this change stay readable
   from `sessions/<séance>/`.
 * **Burst mode** ("rafale", 3–10 photos): one countdown, then one photo every

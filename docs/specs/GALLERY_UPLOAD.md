@@ -6,10 +6,15 @@ ci-dessous.
 
 ## Principe
 
-Après l'événement, l'exploitant envoie le ZIP de l'événement (le même que « Exporter (ZIP) »)
+Après l'événement, l'exploitant envoie le ZIP de l'événement (les mêmes fichiers que « Exporter (ZIP) »)
 à **son propre site**, qui publie une galerie privée pour son client (lien + QR code) et
 lui envoie le lien. BoothSoft ne connaît aucun service particulier : il parle un petit
 protocole HTTP (ci-dessous) que le site de l'exploitant implémente.
+
+**Noms dans le ZIP envoyé.** Chaque tirage est à côté de son original, `X.jpg` et
+`X-cadre.jpg` (de même pour les vidéos : `message-….avi` et `message-…-cadre.avi`) : c'est
+par ce nom que le site les associe. « Exporter (ZIP) » garde au contraire les dossiers de
+la borne (`cadre/`, `guestbook/`) : `storage::ZipLayout`.
 
 ## Limites (non négociables)
 

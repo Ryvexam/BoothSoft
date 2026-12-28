@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-28
+
+### Changed
+- One folder per event instead of one per photo session: the original photos sit directly in the event's folder, named by date and time (`20261114-203512-01.jpg`), the framed prints under the same name in `cadre/`, and the guest book videos in `guestbook/` (was `livre-d-or/`). The exported ZIP and the USB backup have the same layout; BoothSoft's session notes are in a hidden `.boothsoft` folder, left out of both.
+- Events already on the booth are rearranged at the first start, and a USB key when it is plugged in: files are only renamed, never overwritten, and an interrupted run is finished at the next start. A booth rolled back to an older version keeps every file, but its « Photos » list no longer shows the rearranged events.
+- The ZIP sent to the operator's website keeps each print beside its original (`X.jpg`, `X-cadre.jpg`), so websites need no change (`docs/specs/GALLERY_UPLOAD.md`).
+
 ## [0.34.0] - 2026-12-28
 
 ### Added
