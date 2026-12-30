@@ -28,6 +28,7 @@ fn main() -> ExitCode {
             "printer_states": printers.as_ref().map(|names| names.iter().map(|name| {
                 let health = boothsoft::printer_status::read(name);
                 serde_json::json!({"printer": name, "state": health.as_ref().map(|h| h.state.code()).unwrap_or_else(|e| format!("unreadable: {e}")),
+                    "model": printer::model_of(name).map(|m| m.name), "paper": printer::paper_for(name).map(|p| p.name),
                     "jobs": health.map(|h| h.jobs.len()).unwrap_or(0)})
             }).collect::<Vec<_>>()).unwrap_or_default(),
         });
@@ -47,6 +48,11 @@ fn main() -> ExitCode {
                     match boothsoft::printer_status::read(device) {
                         Ok(health) => println!("  {device}  [{}; {} job(s) queued]", health.state.code(), health.jobs.len()),
                         Err(error) => println!("  {device}  [state unreadable: {error}]"),
+                    }
+                    match printer::model_of(device) {
+                        Some(model) => println!("      recognised: {}; paper: {}", model.name,
+                            printer::paper_for(device).map_or_else(|| "driver's own setting".into(), |p| format!("{} chosen for each print", p.name))),
+                        None => println!("      model not recognised: driver's own settings"),
                     }
                 }
             }

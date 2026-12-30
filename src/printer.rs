@@ -5,6 +5,7 @@
 //! A successful OS spool call is only an *acceptance*, not proof that paper was
 //! printed. The durable print ledger remains pending until human verification
 //! or a future driver-specific completion signal.
+use crate::printer_models::{self, PaperSize, PrinterModel};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process::Command;
 use std::{
@@ -160,6 +161,83 @@ pub fn default_printer() -> Option<String> {
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
 pub fn default_printer() -> Option<String> { None }
 
+/// Name of the driver behind a print queue: tells the model of a renamed queue.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub fn driver_name(printer: &str) -> Option<String> {
+    cups_attribute(printer, "printer-make-and-model")
+}
+
+/// One attribute of a CUPS queue, from `lpoptions -p NAME`.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub fn cups_attribute(printer: &str, key: &str) -> Option<String> {
+    if !valid_printer_name(printer) { return None; }
+    let output = Command::new("lpoptions").args(["-p", printer]).env("LC_ALL", "C").output().ok()?;
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    attribute_value(&text, key)
+}
+
+/// `key=value` or `key='several words'` in the answer of `lpoptions`.
+#[cfg_attr(windows, allow(dead_code))]
+fn attribute_value(text: &str, key: &str) -> Option<String> {
+    let value = text.split_once(&format!("{key}="))?.1;
+    let value = match value.strip_prefix('\'') {
+        Some(quoted) => quoted.split('\'').next()?,
+        None => value.split_whitespace().next()?,
+    };
+    (!value.is_empty()).then(|| value.to_owned())
+}
+
+#[cfg(target_os = "windows")]
+pub fn driver_name(printer: &str) -> Option<String> { windows_gdi::queue_info(printer).map(|info| info.0) }
+
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+pub fn driver_name(_printer: &str) -> Option<String> { None }
+
+/// The photo printer model behind a queue, when the booth knows it.
+pub fn model_of(printer: &str) -> Option<&'static PrinterModel> {
+    printer_models::recognise(&[printer]).or_else(|| printer_models::recognise(&[&driver_name(printer)?]))
+}
+
+/// The paper size asked for with each print on a known photo printer: its plain 10×15
+/// when the driver was left on another size. `None`: the driver's own setting is used.
+pub fn paper_for(printer: &str) -> Option<PaperSize> {
+    model_of(printer)?;
+    #[cfg(target_os = "windows")]
+    let (papers, current) = windows_gdi::papers(printer)?;
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let (papers, current) = {
+        let output = Command::new("lpoptions").args(["-p", printer, "-l"]).env("LC_ALL", "C").output().ok()?;
+        cups_papers(&String::from_utf8_lossy(&output.stdout))
+    };
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+    let (papers, current): (Vec<PaperSize>, Option<String>) = (Vec::new(), None);
+    printer_models::choose_paper(&papers, current.as_deref()).cloned()
+}
+
+/// Paper sizes in `lpoptions -l` (`PageSize/Media Size: B7 *w288h432 4x6 …`), and the
+/// current one. Sizes are written in points (`w288h432`) or inches (`4x6`).
+#[cfg_attr(windows, allow(dead_code))]
+fn cups_papers(options: &str) -> (Vec<PaperSize>, Option<String>) {
+    let Some(line) = options.lines().find(|line| line.starts_with("PageSize")) else { return (Vec::new(), None) };
+    let mut current = None;
+    let papers = line.split_once(':').map_or("", |(_, sizes)| sizes).split_whitespace().map(|word| {
+        let id = word.trim_start_matches('*');
+        if word.starts_with('*') { current = Some(id.to_owned()); }
+        let (points, body, mark) = match id.strip_prefix('w') { Some(rest) => (true, rest, 'h'), None => (false, id, 'x') };
+        let number = |text: &str| -> f32 { text.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect::<String>().trim_end_matches('.').parse().unwrap_or(0.0) };
+        let (width, height) = body.split_once(mark).map_or((0.0, 0.0), |(w, h)| (number(w), number(h)));
+        let tenths = |v: f32| (v * if points { 254.0 / 72.0 } else { 254.0 }).round() as i32;
+        PaperSize { id: id.to_owned(), name: id.to_owned(), width: tenths(width), height: tenths(height) }
+    }).collect();
+    (papers, current)
+}
+
+/// The job number in the answer of `lp` (`request id is DNP-QW410-42 (1 file(s))`).
+#[cfg_attr(windows, allow(dead_code))]
+fn cups_job_id(answer: &str) -> Option<u32> {
+    answer.split("request id is ").nth(1)?.split_whitespace().next()?.rsplit('-').next()?.parse().ok()
+}
+
 /// Where the print goes on the page (x, y, width, height in device pixels):
 /// the whole page when the proportions match within 2 % (borderless prints),
 /// otherwise as large as possible, centred, never distorted.
@@ -190,16 +268,22 @@ fn submit(printer: &str, jpeg: &Path) -> std::io::Result<String> {
     // CUPS: one immutable JPEG, one copy, a chosen administrator-controlled queue.
     // fit-to-page keeps the proportions; CUPS turns a portrait print onto
     // landscape paper by itself (orientation left to auto).
-    let result = Command::new("lp")
-        .args(["-d", printer, "-n", "1", "-o", "fit-to-page", "--"])
-        .arg(jpeg)
-        .output()?;
+    let mut command = Command::new("lp");
+    command.args(["-d", printer, "-n", "1", "-o", "fit-to-page"]);
+    // Photo printers: no white line at the edges when the page is 1 % longer than the print.
+    if model_of(printer).is_some() { command.args(["-o", "print-scaling=fill"]); }
+    if let Some(paper) = paper_for(printer) {
+        crate::log::info(format!("Printer {printer}: 4x6 paper chosen for this print ({})", paper.name));
+        command.arg("-o").arg(format!("PageSize={}", paper.id));
+    }
+    let result = command.arg("--").arg(jpeg).env("LC_ALL", "C").output()?;
     if !result.status.success() {
         return Err(io::Error::other(format!("CUPS rejected job: {}",
             String::from_utf8_lossy(&result.stderr).chars().take(240).collect::<String>())));
     }
+    // The bare number lets the booth follow the job in the queue, as on Windows.
     let message = String::from_utf8_lossy(&result.stdout);
-    Ok(message.chars().take(120).collect())
+    Ok(cups_job_id(&message).map_or_else(|| message.chars().take(120).collect(), |id| id.to_string()))
 }
 
 #[cfg(target_os = "windows")]
@@ -222,7 +306,119 @@ mod windows_gdi {
         DIB_RGB_COLORS, GetDeviceCaps, HORZRES, SRCCOPY, StretchDIBits, VERTRES,
     };
     // Print jobs (StartDoc…) live in the XPS print module of windows-sys.
-    use windows_sys::Win32::Storage::Xps::{AbortDoc, DOCINFOW, EndDoc, EndPage, StartDocW, StartPage};
+    use windows_sys::Win32::Storage::Xps::{AbortDoc, DeviceCapabilitiesW, DC_PAPERNAMES, DC_PAPERS, DC_PAPERSIZE, DOCINFOW, EndDoc, EndPage, StartDocW, StartPage};
+    use windows_sys::Win32::{
+        Foundation::POINT,
+        Graphics::{
+            Gdi::{DEVMODEW, DM_FORMNAME, DM_IN_BUFFER, DM_OUT_BUFFER, DM_PAPERLENGTH, DM_PAPERSIZE, DM_PAPERWIDTH},
+            Printing::{ClosePrinter, DocumentPropertiesW, GetPrinterW, OpenPrinterW, PRINTER_HANDLE, PRINTER_INFO_2W},
+        },
+    };
+    use crate::printer_models::PaperSize;
+
+    fn wide(text: &str) -> Vec<u16> { text.encode_utf16().chain(iter::once(0)).collect() }
+
+    fn until_nul(units: &[u16]) -> String {
+        String::from_utf16_lossy(&units[..units.iter().position(|u| *u == 0).unwrap_or(units.len())])
+    }
+
+    /// An open print queue, closed when dropped.
+    struct Queue(PRINTER_HANDLE);
+    impl Queue {
+        fn open(printer: &str) -> Option<Self> {
+            if !valid_printer_name(printer) { return None; }
+            let name = wide(printer);
+            // SAFETY: NUL-terminated name; the handle is written to a valid pointer.
+            unsafe {
+                let mut handle: PRINTER_HANDLE = mem::zeroed();
+                (OpenPrinterW(name.as_ptr(), &mut handle, ptr::null()) != 0).then_some(Self(handle))
+            }
+        }
+    }
+    impl Drop for Queue {
+        // SAFETY: the handle comes from OpenPrinterW and is closed once.
+        fn drop(&mut self) { unsafe { ClosePrinter(self.0); } }
+    }
+
+    /// Driver name and port of a queue.
+    pub fn queue_info(printer: &str) -> Option<(String, String)> {
+        let queue = Queue::open(printer)?;
+        // SAFETY: the word-aligned buffer has the size Windows asked for; the strings
+        // point into it, are NUL-terminated and copied before it is freed.
+        unsafe {
+            let mut needed = 0u32;
+            GetPrinterW(queue.0, 2, ptr::null_mut(), 0, &mut needed);
+            if needed == 0 { return None; }
+            let mut buffer = vec![0usize; (needed as usize).div_ceil(mem::size_of::<usize>())];
+            let size = (buffer.len() * mem::size_of::<usize>()) as u32;
+            if GetPrinterW(queue.0, 2, buffer.as_mut_ptr().cast(), size, &mut needed) == 0 { return None; }
+            let info = &*buffer.as_ptr().cast::<PRINTER_INFO_2W>();
+            let text = |p: *const u16| -> String {
+                if p.is_null() { return String::new(); }
+                let mut len = 0usize;
+                while len < 256 && *p.add(len) != 0 { len += 1; }
+                String::from_utf16_lossy(std::slice::from_raw_parts(p, len))
+            };
+            Some((text(info.pDriverName), text(info.pPortName)))
+        }
+    }
+
+    /// The driver's current settings for this user, in a word-aligned buffer (drivers
+    /// store private data after the public structure).
+    fn settings(queue: &Queue, name: &[u16]) -> Option<Vec<usize>> {
+        // SAFETY: the first call only asks for the size; the second one fills a buffer of that size.
+        unsafe {
+            let size = DocumentPropertiesW(ptr::null_mut(), queue.0, name.as_ptr(), ptr::null_mut(), ptr::null(), 0);
+            if size < mem::size_of::<DEVMODEW>() as i32 { return None; }
+            let mut buffer = vec![0usize; (size as usize).div_ceil(mem::size_of::<usize>())];
+            (DocumentPropertiesW(ptr::null_mut(), queue.0, name.as_ptr(), buffer.as_mut_ptr().cast(), ptr::null(), DM_OUT_BUFFER) >= 0).then_some(buffer)
+        }
+    }
+
+    /// Paper sizes the driver offers, and the one it is set to.
+    pub fn papers(printer: &str) -> Option<(Vec<PaperSize>, Option<String>)> {
+        const NAME: usize = 64;
+        let (_, port) = queue_info(printer)?;
+        let (name, port) = (wide(printer), wide(&port));
+        let queue = Queue::open(printer)?;
+        let mode = settings(&queue, &name)?;
+        // SAFETY: each buffer holds the number of items the driver announced for that
+        // list; lists of different lengths are refused.
+        unsafe {
+            let ask = |what, out: *mut u16| DeviceCapabilitiesW(name.as_ptr(), port.as_ptr(), what, out, ptr::null());
+            let count = ask(DC_PAPERS, ptr::null_mut());
+            if !(1..=2048).contains(&count) || ask(DC_PAPERNAMES, ptr::null_mut()) != count || ask(DC_PAPERSIZE, ptr::null_mut()) != count { return None; }
+            let count = count as usize;
+            let mut ids = vec![0u16; count];
+            let mut names = vec![0u16; count * NAME];
+            let mut sizes = vec![POINT { x: 0, y: 0 }; count];
+            if ask(DC_PAPERS, ids.as_mut_ptr()) < 1 || ask(DC_PAPERNAMES, names.as_mut_ptr()) < 1 || ask(DC_PAPERSIZE, sizes.as_mut_ptr().cast()) < 1 { return None; }
+            let papers = (0..count).map(|i| PaperSize {
+                id: ids[i].to_string(), name: until_nul(&names[i * NAME..(i + 1) * NAME]), width: sizes[i].x, height: sizes[i].y,
+            }).collect();
+            let mode = &*mode.as_ptr().cast::<DEVMODEW>();
+            let current = (mode.dmFields & DM_PAPERSIZE != 0).then(|| (mode.Anonymous1.Anonymous1.dmPaperSize as u16).to_string());
+            Some((papers, current))
+        }
+    }
+
+    /// The driver's settings with another paper size, checked by the driver itself.
+    /// `None` when it does not take it: the print then uses its own settings.
+    fn with_paper(printer: &str, paper: &PaperSize) -> Option<Vec<usize>> {
+        let id = paper.id.parse::<u16>().ok()? as i16;
+        let name = wide(printer);
+        let queue = Queue::open(printer)?;
+        let mut buffer = settings(&queue, &name)?;
+        // SAFETY: the buffer was sized and filled by the driver; it is both the input
+        // and the output of the merge, as Windows allows.
+        unsafe {
+            let mode = buffer.as_mut_ptr().cast::<DEVMODEW>();
+            (*mode).Anonymous1.Anonymous1.dmPaperSize = id;
+            (*mode).dmFields = ((*mode).dmFields | DM_PAPERSIZE) & !(DM_PAPERLENGTH | DM_PAPERWIDTH | DM_FORMNAME);
+            let merged = DocumentPropertiesW(ptr::null_mut(), queue.0, name.as_ptr(), mode, mode, DM_IN_BUFFER | DM_OUT_BUFFER);
+            (merged >= 0 && (*mode).Anonymous1.Anonymous1.dmPaperSize == id).then_some(buffer)
+        }
+    }
 
     /// Convert the owned RGB JPEG buffer into a 24-bit DIB in place.
     /// A row may need up to three bytes of padding, but no second full-size
@@ -273,12 +469,18 @@ mod windows_gdi {
         let rgb = image_io::read_print_jpeg(jpeg)?;
         let driver: Vec<u16> = "WINSPOOL".encode_utf16().chain(iter::once(0)).collect();
         let name: Vec<u16> = printer.encode_utf16().chain(iter::once(0)).collect();
+        // Left on another size (many drivers start on 9×13 or 15×20): 10×15 for this print only.
+        let mode = super::paper_for(printer).and_then(|paper| {
+            let mode = with_paper(printer, &paper);
+            crate::log::info(format!("Printer {printer}: 4x6 paper {} ({})", if mode.is_some() { "chosen for this print" } else { "refused by the driver" }, paper.name));
+            mode
+        });
         let title: Vec<u16> = "BoothSoft Photo".encode_utf16().chain(iter::once(0)).collect();
         // SAFETY: All pointers refer to null-terminated strings or valid buffers
         // owned for the duration of the synchronous GDI submission. Only GDI
         // handles returned by CreateDCW are used, then released with DeleteDC.
         unsafe {
-            let hdc = CreateDCW(driver.as_ptr(), name.as_ptr(), ptr::null(), ptr::null());
+            let hdc = CreateDCW(driver.as_ptr(), name.as_ptr(), ptr::null(), mode.as_ref().map_or(ptr::null(), |m| m.as_ptr().cast()));
             if hdc.is_null() { return Err(io::Error::last_os_error()); }
             let doc = DOCINFOW {
                 cbSize: mem::size_of::<DOCINFOW>() as i32,
@@ -343,6 +545,29 @@ mod tests {
         assert_eq!(fit_on_page(1800, 1200, 1844, 1240), (0, 0, 1844, 1240));
         // Square image on a 3:2 page: centred, not stretched.
         assert_eq!(fit_on_page(1000, 1000, 1800, 1200), (300, 0, 1200, 1200));
+    }
+
+    /// 10×15 page of each driver at 300 dpi: the print fills it, no white edge.
+    #[test]
+    fn prints_fill_the_page_of_every_known_printer() {
+        for (page_w, page_h) in [(1844, 1240), (1864, 1228), (1852, 1232), (1852, 1226)] {
+            assert_eq!(fit_on_page(1800, 1200, page_w, page_h), (0, 0, page_w, page_h));
+            assert_eq!(fit_on_page(1200, 1800, page_h, page_w), (0, 0, page_h, page_w));
+        }
+    }
+
+    #[test]
+    fn cups_answers_are_read() {
+        let (papers, current) = cups_papers("Resolution/Resolution: *300dpi\nPageSize/Media Size: *B7 w288h432-div2 w288h432 w432h576\n");
+        assert_eq!(current.as_deref(), Some("B7"));
+        assert_eq!(printer_models::choose_paper(&papers, current.as_deref()).map(|p| p.id.as_str()), Some("w288h432"));
+        let (papers, current) = cups_papers("PageSize/Media Size: *5x7 4x6.Borderless 4x6\n");
+        assert_eq!(printer_models::choose_paper(&papers, current.as_deref()).map(|p| p.id.as_str()), Some("4x6.Borderless"));
+        assert_eq!(cups_job_id("request id is DNP-QW410-42 (1 file(s))\n"), Some(42));
+        assert_eq!(cups_job_id("nothing"), None);
+        let options = "printer-info=Borne printer-make-and-model='Citizen CX-02 - CUPS' printer-state-reasons=media-empty-error,cover-open-report";
+        assert_eq!(attribute_value(options, "printer-make-and-model").as_deref(), Some("Citizen CX-02 - CUPS"));
+        assert_eq!(attribute_value(options, "printer-state-reasons").as_deref(), Some("media-empty-error,cover-open-report"));
     }
 
     #[test]

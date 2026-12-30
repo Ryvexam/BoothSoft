@@ -43,7 +43,8 @@ pub struct Settings {
     /// Prints per roll of the printer's paper (and ribbon), 0 = not counted
     /// (`docs/specs/PRINTER_STATUS.md`).
     pub paper_roll_capacity: u16,
-    /// Printer drawn on the printer card's animation (`kiosk/printer_3d.rs`): "" generic.
+    /// Printer drawn on the printer card's animation (`kiosk/printer_3d.rs`): "" recognised
+    /// from the queue, "generic", or an id of `printer_models::MODELS`.
     pub printer_model: String,
     /// Copy the photos to a USB key when one is plugged in (`docs/specs/USB_BACKUP.md`).
     pub usb_backup: bool,

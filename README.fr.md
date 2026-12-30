@@ -89,9 +89,9 @@ vraiment besoin : **une borne qu'on allume et qui tient seule toute une soirée*
 **Appareils photo** : webcams USB sur tous les systèmes, et **Canon EOS** en USB (live,
 photos pleine résolution, mise au point, ISO, vitesse, ouverture et couleurs réglés depuis la borne) grâce au kit de Canon
 chargé au lancement — voir [`docs/CANON.md`](docs/CANON.md). **Nikon** et **Sony Alpha** en USB sous Windows,
-sans rien installer — voir [`docs/NIKON_SONY.md`](docs/NIKON_SONY.md). **Imprimantes** : toute
-imprimante installée sur le système ; pensé pour les imprimantes 10×15 à sublimation
-thermique (DNP et équivalentes).
+sans rien installer — voir [`docs/NIKON_SONY.md`](docs/NIKON_SONY.md). **Imprimantes** : les
+modèles 10×15 à sublimation thermique DNP, Citizen, HiTi, Sinfonia et Mitsubishi sont reconnus tout seuls
+(format du papier, alertes, guide de rechargement), et toute autre imprimante installée sur le système imprime aussi.
 
 **Modèles, branchements et fonctions : [`COMPATIBILITY.md`](COMPATIBILITY.md).**
 

@@ -329,3 +329,9 @@ Intel Core i5 4th/5th gen, 8 GB RAM: its integrated Intel HD 4600/5500 supports
 OpenGL 4.x, so the GPU live-view path is used (software rendering only applies
 without a working graphics driver). `scripts/build-booth.sh` builds with
 `-C target-cpu=haswell` for that machine.
+
+## Printer card, 0.41.0
+
+Moving scene behind the card, software rendering, development build (no LTO): 98.1 % of a
+core with the existing top-opening drawing (QW410), 101.3 % with the new front-opening one
+(HiTi P525L). It is drawn at 15 images/s and only while the printer needs a hand.

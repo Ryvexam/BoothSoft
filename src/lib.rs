@@ -34,6 +34,7 @@ pub mod photo_worker;
 pub mod print_jobs;
 pub mod print_quota;
 pub mod printer;
+pub mod printer_models;
 pub mod printer_status;
 pub mod paper;
 pub mod usb_backup;

@@ -131,7 +131,7 @@ ael.Component("printing") {
     preserves = [ref.invariant("print_quota_fails_closed")]
 }
 impl.Bind(ref.component("printing")) {
-    owns = [impl.glob("src/printer.rs"), impl.glob("src/print_jobs.rs"), impl.glob("src/print_quota.rs"), impl.glob("src/printer_status.rs"), impl.glob("src/paper.rs")]
+    owns = [impl.glob("src/printer.rs"), impl.glob("src/print_jobs.rs"), impl.glob("src/print_quota.rs"), impl.glob("src/printer_status.rs"), impl.glob("src/printer_models.rs"), impl.glob("src/paper.rs")]
 }
 
 ael.Component("storage") {

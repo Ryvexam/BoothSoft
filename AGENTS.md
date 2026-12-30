@@ -183,6 +183,7 @@ Accès maintenance dans un scénario : 5 clics rapides en (50, 50) sur le live.
 | `src/compositor.rs` | Recadrage, redimensionnement (SIMD), pose du cadre PNG ; règle fixée par `docs/specs/frame-window-vectors.json` (partagée avec un site qui montre un aperçu) |
 | `src/effects.rs` | Les 6 filtres (matrices couleur) |
 | `src/printer.rs` | Fil d'impression, imprimante par défaut, envoi au système |
+| `src/printer_models.rs` | Imprimantes photo reconnues (`COMPATIBILITY.md`) : nom de la file ou du pilote, tirages par rouleau, façon de s'ouvrir, choix du papier 10×15 |
 | `src/print_jobs.rs`, `src/print_quota.rs` | Journal des tirages, quota par événement |
 | `src/printer_status.rs`, `src/paper.rs`, `src/kiosk/printing.rs`, `src/kiosk/printer_3d.rs` | État de l'imprimante lu dans la file du système, tirages confirmés seuls, papier restant, carte de guidage avec imprimante 3D animée (`docs/specs/PRINTER_STATUS.md`) |
 | `src/storage.rs` | Dossier de données, séances, photos par événement |

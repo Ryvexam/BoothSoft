@@ -1,5 +1,19 @@
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-30
+
+### Added
+- **Common photo booth printers recognised by themselves**, from the print queue or its driver: DNP QW410, DS-RX1HS and DS620, Citizen CX-02, CY-02 and CZ-01, HiTi P525L and P520L, Sinfonia CS2 and S3, Mitsubishi CP-D70DW, CP-D707DW, CP-D90DW and CP-M1 (`src/printer_models.rs`, official list in `COMPATIBILITY.md`).
+- On these printers, a driver left on another paper size (9×13, 15×20, strips…) no longer spoils the prints: BoothSoft asks for the plain 10×15 with each print, without changing the computer's settings. A driver already on 10×15 is left as it is.
+- The guests' printer card shows how to open and reload the actual model: from the top, a front door or a front drawer. Maintenance offers the maker's number of prints per roll in one tap.
+- `boothsoft-doctor` says which model it recognises and which paper it will ask for.
+
+### Fixed
+- Alerts of the other makers are understood: scrap box, ribbon or paper of the wrong size, head cooling down (the printer goes on by itself, no alert). A wrong or badly set ribbon is no longer taken for a finished roll, which reset the paper count; « Bourrage papier » is a jam, not a lack of paper.
+- Linux and macOS: prints that came out are now confirmed by themselves, as on Windows, and a printer description containing « papier » no longer reads as out of paper.
+
+Exercised with simulated print queues, on Linux and through Windows' printing functions under Wine, not with the printers themselves (`docs/specs/PRINTER_STATUS.md`).
+
 ## [0.40.0] - 2026-12-30
 
 ### Added

@@ -6,7 +6,7 @@
 //! screens says what to do at the printer (paper, ribbon, jam, cover, cable).
 
 use super::*;
-use crate::{paper::PaperCounter, printer_status::{Health, PrinterState, PrinterWatch}};
+use crate::{paper::PaperCounter, printer_models::PrinterModel, printer_status::{Health, PrinterState, PrinterWatch}};
 use std::collections::{HashMap, HashSet};
 
 /// After this long out of the queue without having been seen, a job counts as printed.
@@ -147,6 +147,23 @@ impl Kiosk {
         }
     }
 
+    /// The photo printer model: chosen in maintenance, else recognised from the queue.
+    pub(super) fn printer_model(&self) -> Option<&'static PrinterModel> {
+        match self.storage.settings.printer_model.as_str() {
+            "" => self.recognised_printer(),
+            id => crate::printer_models::by_id(id),
+        }
+    }
+
+    /// The model recognised from the queue or its driver, whatever the setting says.
+    pub(super) fn recognised_printer(&self) -> Option<&'static PrinterModel> {
+        self.printing.health.model.or_else(|| {
+            let chosen = self.storage.settings.printer_name.trim();
+            let name = if chosen.is_empty() { self.system_printer.as_deref()? } else { chosen };
+            crate::printer_models::recognise(&[name])
+        })
+    }
+
     /// Something to do at the printer (maintenance overview turns orange).
     pub(super) fn printer_needs_care(&self) -> bool {
         self.printing.health.state.blocked() || self.paper_left().is_some_and(|left| left <= crate::paper::LOW)
@@ -201,7 +218,8 @@ impl Kiosk {
         let width = if card.guide.is_some() { 440.0 } else { 380.0 } * scale;
         let model_h = if card.guide.is_some() { 250.0 * scale } else { 0.0 };
         let t = card.guide.map_or(0.0, |_| self.printing.guide_since.get_or_insert_with(Instant::now).elapsed().as_secs_f32());
-        let step = card.guide.map(|g| super::printer_3d::steps(g)[super::printer_3d::step_at(g, t)]);
+        let printer = self.printer_model();
+        let step = card.guide.map(|g| super::printer_3d::steps(printer, g)[super::printer_3d::step_at(g, t)]);
         let wrap = width - 40.0 * scale;
         let title = painter.layout(card.title, ui::bold(19.0 * scale), Color32::WHITE, wrap);
         let step = step.map(|s| painter.layout(s.to_owned(), ui::bold(16.0 * scale), Color32::WHITE, wrap));
@@ -214,7 +232,7 @@ impl Kiosk {
         if let Some(guide) = card.guide {
             let stage = Rect::from_min_size(area.min + Vec2::new(10.0, 8.0) * scale, Vec2::new(width - 20.0 * scale, model_h - 8.0 * scale));
             painter.rect_filled(stage, CornerRadius::same(12), Color32::from_white_alpha(235));
-            super::printer_3d::paint(painter, stage, &self.storage.settings.printer_model, guide, t, Color32::from_rgb(255, 170, 0));
+            super::printer_3d::paint(painter, stage, printer, guide, t, Color32::from_rgb(255, 170, 0));
             at.y += model_h;
             // The animation runs only while this card is up.
             ui.ctx().request_repaint_after(Duration::from_millis(66));

@@ -15,7 +15,9 @@ Le fil `bs-printer-watch` lit la file d'impression de l'imprimante choisie toute
 | Plus de papier | `PRINTER_STATUS_PAPER_OUT`, tirage `JOB_STATUS_PAPEROUT`, ou le pilote écrit « Paper end » |
 | Ruban terminé | `PRINTER_STATUS_NO_TONER`, ou « Ribbon end » |
 | Papier coincé | `PRINTER_STATUS_PAPER_JAM`, ou « jam » |
-| Capot ou bac ouvert | `PRINTER_STATUS_DOOR_OPEN`, ou « Top door open », « No trash box » |
+| Capot ou bac ouvert | `PRINTER_STATUS_DOOR_OPEN`, ou « Top door open », « Cover open », « No trash box », « No scrap box » |
+| Mauvais rouleau ou ruban mal mis | « Ribbon mismatch », « Ribbon error », « Paper size setting error » : autre problème, le compteur de papier continue |
+| Tête trop chaude | « Cooling head » : l'imprimante repart seule, aucune alerte |
 | Éteinte / débranchée | `PRINTER_STATUS_OFFLINE`, `NOT_AVAILABLE`, attribut « travailler hors ligne » |
 | File en pause | `PRINTER_STATUS_PAUSED` |
 | Autre problème | bits d'erreur, avec les mots du pilote |
@@ -43,13 +45,24 @@ Les mots du pilote passent avant les bits génériques : une imprimante à subli
   tout seul quand l'imprimante repart après « plus de papier / ruban », ou avec le bouton
   « Rouleau changé ».
 
-## Modèle d'imprimante (animation)
+## Modèles reconnus
 
-Impression › Modèle d'imprimante : **Générique** (imprimante à sublimation type) ou un
-modèle dessiné d'après son guide d'utilisation. Aujourd'hui : **DNP QW410** (capot du
-dessus à charnière arrière ouvert par le levier avant, bac à déchets en bas devant, support
-du rouleau qui sort par l'avant). « Voir l'animation » la montre en maintenance. Un modèle
-de plus = une entrée dans `printer_3d::MODELS` et ses proportions dans `printer_3d::model`.
+`src/printer_models.rs` liste les imprimantes photo courantes (tableau public :
+`COMPATIBILITY.md`). Le modèle est reconnu au nom de la file, sinon au nom du pilote (file
+renommée). Il sert à trois choses :
+
+- **Papier 10×15** : si le pilote est resté sur un autre format (beaucoup démarrent en 9×13 ou
+  15×20), la borne demande le 10×15 simple pour le tirage, sans toucher aux réglages de
+  l'ordinateur (Windows : `DocumentPropertiesW` puis `CreateDCW` ; CUPS : `-o PageSize`). Jamais
+  un format découpé en bandes ou à plusieurs images. Un pilote déjà en 10×15 est laissé tel
+  quel, comme toute imprimante non reconnue. La coupe « 2 pouces » des pilotes DNP et Citizen
+  est une option privée que la borne ne voit pas : la laisser désactivée.
+- **Tirages par rouleau** : bouton « Mettre 700 (…) » en maintenance, jamais appliqué seul.
+- **Animation** : Impression › Modèle d'imprimante, **Automatique** par défaut, sinon
+  **Générique** ou un modèle précis. Trois façons de s'ouvrir : par le dessus (QW410, CZ-01),
+  porte avant, tiroir avant.
+
+Un modèle de plus = une ligne dans `printer_models::MODELS` et une dans `COMPATIBILITY.md`.
 
 ## Essais
 
@@ -57,3 +70,7 @@ de plus = une entrée dans `printer_3d::MODELS` et ses proportions dans `printer
 démonstrations). Tests : `printer_status` (bits et mots → état), `paper` (compteur),
 `printer_3d` (étapes, animation). À vérifier sur la vraie imprimante : éteindre,
 ouvrir le capot, finir un rouleau.
+
+Sans imprimante : files CUPS avec les descriptions Gutenprint de chaque modèle et une sortie
+simulée ; côté Windows, le programme compilé pour Windows sous Wine imprime dans ces mêmes files.
+Cela vérifie le papier choisi et la page remplie, pas le pilote du fabricant ni le tirage.

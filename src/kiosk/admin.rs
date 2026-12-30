@@ -1391,22 +1391,34 @@ impl Kiosk {
         fold(ui, pal, "printer-paper", tr!(fr: "État de l'imprimante et papier", en: "Printer state and paper"), &summary, self.printer_needs_care(), |ui| {
             ui.label(text(tr!(fr: "Lu en continu dans la file d'impression de l'ordinateur. Les tirages sortis sont confirmés tout seuls.", en: "Read continuously from the computer's print queue. Prints that came out are confirmed by themselves."), 14.0, pal.muted));
             // Model drawn on the guests' printer card when paper, ribbon or a door needs a hand.
-            let mut model = super::printer_3d::MODELS.iter().position(|(id, _)| *id == self.storage.settings.printer_model).unwrap_or(0) as u8;
-            let names: Vec<(u8, &str)> = super::printer_3d::MODELS.iter().enumerate()
-                .map(|(i, (_, name))| (i as u8, if name.is_empty() { tr!(fr: "Générique", en: "Generic") } else { *name })).collect();
-            row(ui, pal, tr!(fr: "Modèle d'imprimante", en: "Printer model"), tr!(fr: "Dessiné en 3D sur l'alerte des invités : capot, ruban, bac, rouleau.", en: "Drawn in 3D on the guests' alert: door, ribbon, box, roll."), |ui| {
-                segmented_wide(ui, pal, &mut model, &names);
-                if btn(ui, pal, tr!(fr: "Voir l'animation", en: "Show the animation"), Btn::Secondary).clicked() { self.printing.preview = Some(Instant::now()); }
+            let recognised = self.recognised_printer();
+            let automatic = recognised.map_or_else(|| tr!(fr: "Automatique (modèle non reconnu)", en: "Automatic (model not recognised)").to_owned(),
+                |m| tr!(fr: format!("Automatique · {}", m.name), en: format!("Automatic · {}", m.name)));
+            let generic = tr!(fr: "Générique", en: "Generic");
+            row(ui, pal, tr!(fr: "Modèle d'imprimante", en: "Printer model"), tr!(fr: "Reconnu tout seul. Dessiné en 3D sur l'alerte des invités.", en: "Recognised by itself. Drawn in 3D on the guests' alert."), |ui| {
+                let setting = &mut self.storage.settings.printer_model;
+                let selected = match setting.as_str() {
+                    "" => automatic.clone(),
+                    id => crate::printer_models::by_id(id).map_or(generic, |m| m.name).to_owned(),
+                };
+                egui::ComboBox::from_id_salt("printer-model").width(300.0).height(400.0)
+                    .selected_text(text(selected, 15.0, pal.ink))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(setting, String::new(), automatic);
+                        ui.selectable_value(setting, "generic".to_owned(), generic);
+                        for m in &crate::printer_models::MODELS { ui.selectable_value(setting, m.id.to_owned(), m.name); }
+                    });
             });
-            self.storage.settings.printer_model = super::printer_3d::MODELS[usize::from(model).min(super::printer_3d::MODELS.len() - 1)].0.to_owned();
+            if btn(ui, pal, tr!(fr: "Voir l'animation", en: "Show the animation"), Btn::Secondary).clicked() { self.printing.preview = Some(Instant::now()); }
+            let printer = self.printer_model();
             if let Some(since) = self.printing.preview {
                 let guide = super::printer_3d::Guide::Media;
                 let t = since.elapsed().as_secs_f32();
                 if t > super::printer_3d::loop_seconds(guide) { self.printing.preview = None; } else {
                     let (stage, _) = ui.allocate_exact_size(Vec2::new(ui.available_width().min(520.0), 300.0), Sense::hover());
                     ui.painter().rect_filled(stage, CornerRadius::same(12), Color32::from_white_alpha(235));
-                    super::printer_3d::paint(ui.painter(), stage, &self.storage.settings.printer_model, guide, t, pal.accent);
-                    ui.label(strong(super::printer_3d::steps(guide)[super::printer_3d::step_at(guide, t)], 15.0, pal.ink));
+                    super::printer_3d::paint(ui.painter(), stage, printer, guide, t, pal.accent);
+                    ui.label(strong(super::printer_3d::steps(printer, guide)[super::printer_3d::step_at(guide, t)], 15.0, pal.ink));
                     ui.ctx().request_repaint_after(Duration::from_millis(66));
                 }
             }
@@ -1414,6 +1426,11 @@ impl Kiosk {
             row(ui, pal, tr!(fr: "Tirages par rouleau", en: "Prints per roll"), tr!(fr: "Écrit sur la boîte du papier (rouleau et ruban vont ensemble). 0 = non compté.", en: "Written on the paper box (roll and ribbon go together). 0 = not counted."), |ui| {
                 step_u16(ui, pal, &mut self.storage.settings.paper_roll_capacity, (0, 1000), 10, |v| if v == 0 { tr!(fr: "Non compté", en: "Not counted").into() } else { format!("{v}") });
             });
+            if let Some(model) = printer.filter(|m| m.roll > 0 && m.roll != self.storage.settings.paper_roll_capacity) {
+                if btn(ui, pal, &tr!(fr: format!("Mettre {} ({}, rouleau 10×15 du fabricant)", model.roll, model.name), en: format!("Use {} ({}, maker's 4×6 roll)", model.roll, model.name)), Btn::Secondary).clicked() {
+                    self.storage.settings.paper_roll_capacity = model.roll;
+                }
+            }
             if self.storage.settings.paper_roll_capacity > 0 {
                 divider(ui, pal);
                 let since = if self.printing.paper.changed.is_empty() { String::new() } else { tr!(fr: format!("Changé le {}. ", self.printing.paper.changed), en: format!("Changed on {}. ", self.printing.paper.changed)) };

@@ -6,16 +6,16 @@
 //! drawn with egui polygons): no 3D engine, no texture. It only runs while a card
 //! that needs it is shown, at 15 images/s.
 //!
-//! The model is chosen in maintenance (Impression › Modèle d'imprimante): a generic
-//! dye-sublimation printer, or one drawn after a real model's user guide.
+//! The model is recognised or chosen in maintenance (Impression › Modèle d'imprimante):
+//! a generic dye-sublimation printer, or one of `printer_models.rs` with its size and
+//! the way it opens (from the top, a front door, a front drawer).
 
+use crate::printer_models::{Loading, PrinterModel};
 use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke};
 
 type V3 = [f32; 3];
 
-/// Printer models with a drawn guide. The id is stored in the settings.
-/// (id, name shown in maintenance; empty = « Générique »).
-pub const MODELS: [(&str, &str); 2] = [("", ""), ("dnp-qw410", "DNP QW410")];
+fn loading(model: Option<&PrinterModel>) -> Loading { model.map_or(Loading::Top, |m| m.loading) }
 
 /// What the animation shows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -29,7 +29,22 @@ pub enum Guide {
 }
 
 /// Steps shown one after the other under the model (same timing as the animation).
-pub fn steps(guide: Guide) -> Vec<&'static str> {
+pub fn steps(model: Option<&PrinterModel>, guide: Guide) -> Vec<&'static str> {
+    if loading(model) != Loading::Top {
+        return match guide {
+            Guide::Media => vec![
+                crate::tr!(fr: "1 · Ouvrez l’avant de l’imprimante (levier ou bouton)", en: "1 · Open the front of the printer (lever or button)"),
+                crate::tr!(fr: "2 · Retirez le bac à déchets et videz-le", en: "2 · Take out the scrap box and empty it"),
+                crate::tr!(fr: "3 · Changez le rouleau et le ruban, toujours ensemble", en: "3 · Change the roll and the ribbon, always together"),
+                crate::tr!(fr: "4 · Remettez le bac, puis refermez l’avant", en: "4 · Put the box back, then close the front"),
+            ],
+            Guide::Close => vec![crate::tr!(fr: "Refermez bien l’avant et remettez le bac à déchets", en: "Close the front firmly and put the scrap box back")],
+            Guide::Jam => vec![
+                crate::tr!(fr: "1 · Ouvrez l’avant de l’imprimante (levier ou bouton)", en: "1 · Open the front of the printer (lever or button)"),
+                crate::tr!(fr: "2 · Retirez délicatement la feuille coincée, refermez", en: "2 · Gently remove the stuck sheet, close"),
+            ],
+        };
+    }
     match guide {
         Guide::Media => vec![
             crate::tr!(fr: "1 · Tirez le levier devant : le capot du dessus s’ouvre", en: "1 · Pull the front lever: the top door opens"),
@@ -53,13 +68,15 @@ pub fn loop_seconds(guide: Guide) -> f32 {
 /// Index of the step being shown at time `t`.
 pub fn step_at(guide: Guide, t: f32) -> usize {
     let p = (t % loop_seconds(guide)) / loop_seconds(guide);
-    let count = steps(guide).len();
+    let count = steps(None, guide).len();
     ((p * count as f32) as usize).min(count - 1)
 }
 
 struct Poly {
     points: Vec<V3>,
     color: Color32,
+    /// Drawn later than its distance says (a wall hiding what is inside).
+    nearer: f32,
 }
 
 /// Moving parts at time t: (top door angle in degrees, trash box out, holder out, ribbon up), 0..1.
@@ -102,7 +119,7 @@ fn cuboid(min: V3, max: V3, color: Color32, out: &mut Vec<Poly>) {
         [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]],
         [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]],
     ];
-    out.extend(faces.into_iter().map(|f| Poly { points: f.to_vec(), color }));
+    out.extend(faces.into_iter().map(|f| Poly { points: f.to_vec(), color, nearer: 0.0 }));
 }
 
 /// Cylinder along x, 12 sides.
@@ -117,18 +134,90 @@ fn cylinder_x(center: V3, radius: f32, half: f32, color: Color32, out: &mut Vec<
     let (left, right) = (ring(center[0] - half), ring(center[0] + half));
     for i in 0..N {
         let j = (i + 1) % N;
-        out.push(Poly { points: vec![left[i], left[j], right[j], right[i]], color });
+        out.push(Poly { points: vec![left[i], left[j], right[j], right[i]], color, nearer: 0.0 });
     }
-    out.push(Poly { points: left, color: shade(color, 0.6) });
-    out.push(Poly { points: right, color: shade(color, 0.6) });
+    out.push(Poly { points: left, color: shade(color, 0.6), nearer: 0.0 });
+    out.push(Poly { points: right, color: shade(color, 0.6), nearer: 0.0 });
 }
 
 fn transform(polys: &mut [Poly], f: impl Fn(V3) -> V3) {
     for poly in polys { for p in &mut poly.points { *p = f(*p); } }
 }
 
+/// Moving parts of a printer that opens at the front: (front open, scrap box out, media out), 0..1.
+fn front_pose(guide: Guide, t: f32) -> (f32, f32, f32) {
+    let ease = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
+    let span = |a: f32, b: f32| ease((t % loop_seconds(guide) - a) / (b - a));
+    match guide {
+        Guide::Media => (span(0.3, 1.3) - span(6.8, 7.6), span(2.1, 2.8) - span(6.1, 6.7), span(4.1, 4.8) - span(5.3, 5.9)),
+        Guide::Close => { let open = 1.0 - span(0.4, 1.6); (open, open, 0.0) }
+        Guide::Jam => (span(0.3, 1.3) - span(3.6, 4.4), 0.0, 0.0),
+    }
+}
+
+/// A printer whose front opens: a door that swings down, or a drawer that slides out.
+fn front_model(printer: &PrinterModel, guide: Guide, t: f32, highlight: Color32) -> Vec<Poly> {
+    let body = Color32::from_rgb(236, 236, 232);
+    let front = Color32::from_rgb(214, 216, 218);
+    let dark = Color32::from_rgb(70, 72, 78);
+    let (open, trash_out, media_out) = front_pose(guide, t);
+    let pulse = 0.875 + 0.125 * (t * 5.0).sin();
+    let glow = Color32::from_rgb((f32::from(highlight.r()) * pulse) as u8, (f32::from(highlight.g()) * pulse) as u8, (f32::from(highlight.b()) * pulse) as u8);
+    let (w, h, d) = (printer.size.0 / 2.0, printer.size.1, printer.size.2 / 2.0);
+    let drawer = printer.loading == Loading::FrontDrawer;
+    let mut polys = Vec::new();
+    // Cabinet, open at the front.
+    cuboid([-w, 0.0, -d], [-w + 8.0, h, d], body, &mut polys);
+    // The roll and the ribbon stay behind the side the viewer sees.
+    for poly in &mut polys { poly.nearer = 260.0; }
+    cuboid([w - 8.0, 0.0, -d], [w, h, d], body, &mut polys);
+    cuboid([-w, 0.0, -d], [w, h, -d + 8.0], body, &mut polys);
+    cuboid([-w, 0.0, -d], [w, 8.0, d], body, &mut polys);
+    cuboid([-w, h - 8.0, -d], [w, h, d], body, &mut polys);
+    // Follows the front: out with the drawer, or down with the door.
+    let slide = if drawer { open * 190.0 } else { 0.0 };
+    let angle = if drawer { 0.0 } else { open * 95f32.to_radians() };
+    let (s, c) = angle.sin_cos();
+    let follow = move |[x, y, z]: V3| -> V3 { [x, y * c - (z - d) * s, d + y * s + (z - d) * c + slide] };
+    // Paper roll and ribbon: only drawn once the front is open (flat sorting).
+    if open > 0.15 {
+        let changing = guide == Guide::Media && trash_out > 0.9;
+        let radius = (h * 0.26).min(60.0);
+        let mut media = Vec::new();
+        cylinder_x([0.0, h * 0.36, d - 90.0], radius, w - 30.0, if changing { glow } else { Color32::from_rgb(250, 250, 246) }, &mut media);
+        cylinder_x([0.0, h * 0.74, d - 50.0], radius * 0.42, w - 26.0, if changing { glow } else { dark }, &mut media);
+        cylinder_x([0.0, h * 0.74, d - 120.0], radius * 0.42, w - 26.0, if changing { glow } else { dark }, &mut media);
+        transform(&mut media, |[x, y, z]| [x, y + media_out * 90.0, z + slide * 0.75 + media_out * 210.0]);
+        polys.extend(media);
+        if drawer {
+            for side in [-w + 12.0, w - 18.0] { cuboid([side, 12.0, d - 20.0], [side + 6.0, h * 0.5, d + slide], front, &mut polys); }
+        }
+        if guide == Guide::Jam && open > 0.8 {
+            cuboid([-w + 45.0, h * 0.55, d - 40.0], [w - 45.0, h * 0.55 + 4.0, d + slide.max(40.0)], glow, &mut polys);
+        }
+    }
+    let mut panel = Vec::new();
+    cuboid([-w, 0.0, d], [w, h, d + 12.0], if guide == Guide::Close { glow } else { front }, &mut panel);
+    cuboid([-w + 40.0, h * 0.60, d + 12.0], [w - 40.0, h * 0.60 + 12.0, d + 13.0], dark, &mut panel);
+    cuboid([-w + 14.0, h * 0.86, d + 12.0], [-w + 26.0, h * 0.86 + 6.0, d + 13.0], Color32::from_rgb(60, 200, 90), &mut panel);
+    // Lever, lit until the front is open.
+    let lever = if guide != Guide::Close && open < 0.2 { glow } else { dark };
+    cuboid([-w * 0.3, h * 0.84, d + 12.0], [w * 0.3, h * 0.84 + 14.0, d + 17.0], lever, &mut panel);
+    transform(&mut panel, follow);
+    polys.extend(panel);
+    // Scrap box, under the print slot.
+    let mut trash = Vec::new();
+    let lit = guide == Guide::Close || (guide == Guide::Media && open > 0.9 && media_out < 0.05);
+    cuboid([-w + 45.0, h * 0.14, d + 12.0], [w - 45.0, h * 0.50, d + 42.0], if lit { glow } else { body }, &mut trash);
+    transform(&mut trash, |p| { let [x, y, z] = follow(p); [x + trash_out * 30.0, y + trash_out * 30.0, z + trash_out * 130.0] });
+    // Set aside while the roll and the ribbon are changed.
+    if media_out < 0.05 { polys.extend(trash); }
+    polys
+}
+
 /// The printer in millimetres: x right, y up, z towards the viewer; origin bottom centre.
-fn model(model: &str, guide: Guide, t: f32, highlight: Color32) -> Vec<Poly> {
+fn model(printer: Option<&PrinterModel>, guide: Guide, t: f32, highlight: Color32) -> Vec<Poly> {
+    if let Some(printer) = printer.filter(|p| p.loading != Loading::Top) { return front_model(printer, guide, t, highlight); }
     let body = Color32::from_rgb(236, 236, 232);
     let dark = Color32::from_rgb(70, 72, 78);
     let inside = Color32::from_rgb(120, 124, 130);
@@ -138,9 +227,8 @@ fn model(model: &str, guide: Guide, t: f32, highlight: Color32) -> Vec<Poly> {
         (f32::from(highlight.r()) * (0.75 + 0.25 * pulse)) as u8,
         (f32::from(highlight.g()) * (0.75 + 0.25 * pulse)) as u8,
         (f32::from(highlight.b()) * (0.75 + 0.25 * pulse)) as u8) } else { dark };
-    let qw410 = model == "dnp-qw410";
     // Proportions from the user guide's drawings (QW410: about 280 × 300 × 370 mm).
-    let (w, h, d, split) = if qw410 { (140.0, 300.0, 185.0, 225.0) } else { (150.0, 260.0, 170.0, 200.0) };
+    let (w, h, d, split) = if printer.is_some() { (140.0, 300.0, 185.0, 225.0) } else { (150.0, 260.0, 170.0, 200.0) };
     let mut polys = Vec::new();
     // Lower body: two sides, back, floor, front frame around the trash box.
     cuboid([-w, 0.0, -d], [-w + 8.0, split, d], body, &mut polys);
@@ -198,8 +286,8 @@ fn model(model: &str, guide: Guide, t: f32, highlight: Color32) -> Vec<Poly> {
 }
 
 /// Draws the animated printer in `rect` at time `t` (seconds).
-pub fn paint(painter: &egui::Painter, rect: Rect, model_id: &str, guide: Guide, t: f32, highlight: Color32) {
-    let polys = model(model_id, guide, t, highlight);
+pub fn paint(painter: &egui::Painter, rect: Rect, printer: Option<&PrinterModel>, guide: Guide, t: f32, highlight: Color32) {
+    let polys = model(printer, guide, t, highlight);
     // Three-quarter view from the front right (as in the user guide), a little from above.
     let (yaw, pitch) = (35f32.to_radians(), 22f32.to_radians());
     let (sy, cy, sp, cp) = (yaw.sin(), yaw.cos(), pitch.sin(), pitch.cos());
@@ -211,7 +299,7 @@ pub fn paint(painter: &egui::Painter, rect: Rect, model_id: &str, guide: Guide, 
     let light = { let l: V3 = [-0.4, 0.8, 0.45]; let n = (l[0] * l[0] + l[1] * l[1] + l[2] * l[2]).sqrt(); [l[0] / n, l[1] / n, l[2] / n] };
     let mut drawn: Vec<(f32, Vec<V3>, Color32)> = polys.into_iter().map(|poly| {
         let points: Vec<V3> = poly.points.iter().map(|&p| view(p)).collect();
-        let depth = points.iter().map(|p| p[2]).sum::<f32>() / points.len() as f32;
+        let depth = points.iter().map(|p| p[2]).sum::<f32>() / points.len() as f32 + poly.nearer;
         let (a, b, c) = (points[0], points[1], points[2]);
         let (u, v) = ([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
         let mut n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
@@ -222,9 +310,15 @@ pub fn paint(painter: &egui::Painter, rect: Rect, model_id: &str, guide: Guide, 
         (depth, points, shade(poly.color, lit))
     }).collect();
     drawn.sort_by(|a, b| a.0.total_cmp(&b.0));
-    // Fit: about 620 mm wide and 640 mm high once the top door stands open.
-    let scale = (rect.width() / 640.0).min(rect.height() / 720.0);
-    let origin = Pos2::new(rect.center().x - 10.0 * scale, rect.bottom() - 200.0 * scale);
+    // Fit: the top door standing open is about 620 mm wide and 640 mm high; a front
+    // that is open reaches towards the viewer, down and to the right.
+    let (scale, origin) = if loading(printer) == Loading::Top {
+        let scale = (rect.width() / 640.0).min(rect.height() / 720.0);
+        (scale, Pos2::new(rect.center().x - 10.0 * scale, rect.bottom() - 200.0 * scale))
+    } else {
+        let scale = (rect.width() / 700.0).min(rect.height() / 600.0);
+        (scale, Pos2::new(rect.center().x - 85.0 * scale, rect.bottom() - 205.0 * scale))
+    };
     let painter = painter.with_clip_rect(rect);
     let outline = Stroke::new(1.0_f32, Color32::from_black_alpha(70));
     for (_, points, color) in drawn {
@@ -240,14 +334,19 @@ mod tests {
     #[test]
     fn every_guide_has_steps_and_a_closed_start() {
         for guide in [Guide::Media, Guide::Close, Guide::Jam] {
-            assert!(!steps(guide).is_empty());
+            for printer in std::iter::once(None).chain(crate::printer_models::MODELS.iter().map(Some)) {
+                // Every way of opening has the same number of steps: they share the timing.
+                assert_eq!(steps(printer, guide).len(), steps(None, guide).len());
+                assert!(!steps(printer, guide).is_empty());
+                assert!(model(printer, guide, 1.0, Color32::RED).len() > 50);
+            }
             assert_eq!(step_at(guide, 0.0), 0);
-            assert_eq!(step_at(guide, loop_seconds(guide) - 0.01), steps(guide).len() - 1);
-            for (model_id, _) in MODELS { assert!(model(model_id, guide, 1.0, Color32::RED).len() > 50); }
+            assert_eq!(step_at(guide, loop_seconds(guide) - 0.01), steps(None, guide).len() - 1);
         }
         // The media guide opens the door, then brings the paper out.
         assert!(pose(Guide::Media, 1.5).0 > 90.0);
         assert!(pose(Guide::Media, 6.0).2 > 0.9);
         assert!(pose(Guide::Media, 0.0).0 < 1.0);
+        assert!(front_pose(Guide::Media, 1.5).0 > 0.9 && front_pose(Guide::Media, 5.0).2 > 0.9 && front_pose(Guide::Media, 0.0).0 < 0.1);
     }
 }

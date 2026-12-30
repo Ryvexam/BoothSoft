@@ -28,3 +28,34 @@ les Sony Alpha et ZV qui ont le mode USB « Commande à distance PC ».
 | Guest book filmed by the camera / Livre d'or filmé par l'appareil | ✓ | – | – | – |
 
 Setup / Réglages : [Canon](docs/CANON.md) · [Nikon, Sony](docs/NIKON_SONY.md)
+
+## Printers · Imprimantes
+
+BoothSoft prints 4×6 in (10×15 cm) through the maker's driver installed on the computer. These
+models are recognised by themselves: plain 4×6 paper asked for with each print, alerts read from
+the driver, reloading shown step by step, prints per roll offered in maintenance. / BoothSoft
+imprime en 10×15 par le pilote du fabricant installé sur l'ordinateur. Ces modèles sont reconnus
+tout seuls : papier 10×15 demandé à chaque tirage, alertes lues auprès du pilote, rechargement
+montré étape par étape, tirages par rouleau proposés en maintenance.
+
+| Printer / Imprimante | 4×6 prints per roll / Tirages 10×15 par rouleau | Opens / S'ouvre |
+| --- | --- | --- |
+| **DNP QW410** — used in production / utilisée en production | 150 | top / dessus |
+| **DNP DS-RX1HS** | 700 | front door / porte avant |
+| **DNP DS620** | 400 | front drawer / tiroir avant |
+| **Citizen CX-02** | 400 | front drawer / tiroir avant |
+| **Citizen CY-02** | 700 | front door / porte avant |
+| **Citizen CZ-01** | 150 | top / dessus |
+| **HiTi P525L / P520L** | 500 | front door / porte avant |
+| **Sinfonia CS2** | 300 | front drawer / tiroir avant |
+| **Sinfonia S3** | 900 | front door / porte avant |
+| **Mitsubishi CP-D70DW / D707DW** | 400 | front drawer / tiroir avant |
+| **Mitsubishi CP-D90DW** | 400 | front door / porte avant |
+| **Mitsubishi CP-M1** | see the box / voir la boîte | front drawer / tiroir avant |
+
+Any other printer installed on the computer also prints, with the paper size set in its driver;
+the reloading card is then the generic one. / Toute autre imprimante installée sur l'ordinateur
+imprime aussi, au format réglé dans son pilote ; la carte de rechargement est alors générique.
+
+Connection: USB, or the network when the driver offers it. / Branchement : USB, ou réseau quand le
+pilote le propose. Details / Détails : [docs/specs/PRINTER_STATUS.md](docs/specs/PRINTER_STATUS.md)

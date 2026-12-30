@@ -88,8 +88,9 @@ actually needs: **a booth that powers on and works alone for a whole evening**.
 **Cameras**: USB webcams on every platform, and **Canon EOS** over USB (live view,
 full-resolution photos, focus, ISO, speed, aperture and colours set from the booth) through Canon's own kit loaded at
 run time — see [`docs/CANON.md`](docs/CANON.md). **Nikon** and **Sony Alpha** over USB on Windows,
-nothing to install — see [`docs/NIKON_SONY.md`](docs/NIKON_SONY.md). **Printers**: any printer installed on
-the system; designed for 4×6 dye-sublimation printers (DNP and similar).
+nothing to install — see [`docs/NIKON_SONY.md`](docs/NIKON_SONY.md). **Printers**: DNP, Citizen,
+HiTi, Sinfonia and Mitsubishi 4×6 dye-sublimation printers recognised by themselves (paper size,
+alerts, reloading guide), and any other printer installed on the system.
 
 **Models, connections and features: [`COMPATIBILITY.md`](COMPATIBILITY.md).**
 
