@@ -63,6 +63,7 @@ actually needs: **a booth that powers on and works alone for a whole evening**.
 - 🔲 **Frame outline** over the live view, so guests know where to stand before the shot
 - 🎨 **6 real-time filters**, each previewed as a live thumbnail
 - ⚡ **Single photo or burst** (3–10 shots, a new pose prompt each time)
+- 🧩 **Several photos on one print** (optional): 2 or 4 photos, one large + 3 thumbnails, or 2 strips to cut
 - 🖨️ **Pick prints** after a burst, copies per photo
 - 🖼️ **Print frames** in landscape and portrait, one per event; the photo always fills the whole print
 - 🎥 **Video guest book** (optional): a short message with sound for the hosts

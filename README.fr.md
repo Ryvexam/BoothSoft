@@ -63,6 +63,7 @@ vraiment besoin : **une borne qu'on allume et qui tient seule toute une soirée*
 - 🔲 **Contour du cadre** sur le live, pour que les invités sachent où se placer
 - 🎨 **6 filtres en temps réel**, chacun en vignette animée
 - ⚡ **Une photo ou rafale** (3 à 10 photos, une pose différente à chaque fois)
+- 🧩 **Plusieurs photos sur un tirage** (en option) : 2 ou 4 photos, 1 grande + 3 vignettes, ou 2 bandes à découper
 - 🖨️ **Choix des tirages** après une rafale, nombre d'exemplaires par photo
 - 🖼️ **Cadres** paysage et portrait, un par événement ; la photo remplit toujours tout le tirage
 - 🎥 **Livre d'or vidéo** (en option) : un petit message avec le son pour les mariés

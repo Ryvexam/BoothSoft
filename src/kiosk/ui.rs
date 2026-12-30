@@ -59,7 +59,7 @@ pub fn press(ctx: &egui::Context, id: egui::Id, pressed: bool) -> f32 {
 
 /// Embedded OFL fonts (~185 KB). Glyphs are rasterised lazily by egui, so only
 /// the sizes actually displayed occupy the font atlas.
-static DM_SANS_BOLD: &[u8] = include_bytes!("../../assets/fonts/DMSans_700Bold.ttf");
+static DM_SANS_BOLD: &[u8] = crate::collage::BOLD_FONT;
 
 pub fn install_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();

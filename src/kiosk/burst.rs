@@ -30,6 +30,11 @@ impl Kiosk {
             tr!(fr: fr, en: en)
         };
 
+        // A collage leaves a few seconds per pose: count them down.
+        let wait = self.burst.as_ref().filter(|b| b.collage.is_some()).and_then(|b| b.next_at)
+            .map(|at| at.saturating_duration_since(Instant::now()).as_millis().div_ceil(1000)).filter(|s| *s > 0);
+        let prompt = wait.map_or_else(|| pose.to_owned(), |s| format!("{pose}  {s}"));
+
         let counter = format!("{current} / {total}");
         let galley = painter.layout_no_wrap(counter, ui::display(54.0 * scale), Color32::WHITE);
         let badge = Rect::from_center_size(Pos2::new(rect.center().x, rect.top() + 86.0 * scale), galley.size() + Vec2::new(60.0, 22.0) * scale);
@@ -38,7 +43,7 @@ impl Kiosk {
 
         // Each new pose prompt pops up from below.
         let pop = ui::appear(ui.ctx(), ("burst-pose", current), 0.22);
-        let galley = painter.layout_no_wrap(pose.to_owned(), ui::bold(34.0 * scale), pal.on_accent);
+        let galley = painter.layout_no_wrap(prompt, ui::bold(34.0 * scale), pal.on_accent);
         let pill = Rect::from_center_size(Pos2::new(rect.center().x, rect.bottom() - 150.0 * scale + (1.0 - pop) * 34.0 * scale), galley.size() + Vec2::new(64.0, 26.0) * scale);
         painter.rect_filled(pill, CornerRadius::same(255), pal.accent);
         painter.galley(pill.center() - galley.size() / 2.0, galley, pal.on_accent);

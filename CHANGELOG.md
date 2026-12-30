@@ -1,5 +1,14 @@
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-30
+
+### Added
+- **Several photos on one print** (« Montage », `docs/specs/COLLAGE.md`), off by default: Maintenance › Séance photo › « Proposer le montage ». Guests then find « Montage » next to « Une photo » and « Rafale »: one countdown, a pose every 3 seconds, and a single 10×15 to review and print, counted as one print.
+- Four layouts, chosen in maintenance from a drawing of the actual print: 2 photos, 4 photos, one large photo with 3 thumbnails, or two identical 5×15 strips with the event's name, to cut in the middle. The photos go into the photo area of the event's frame, landscape or portrait (strips have no frame).
+- The live view shows what each photo of the collage will keep. The separate photos and the collage are all stored with the event, so export, USB copy and online sending include them.
+
+Exercised with a simulated camera, not yet printed on a real printer.
+
 ## [0.41.0] - 2026-12-30
 
 ### Added

@@ -89,7 +89,7 @@ fiches DNP QW410 (300 dpi, 190 tirages 4×6 par heure, 2×6 sur papier 4×6 perf
 | Appareils | Reflex et hybrides Canon / Nikon / Sony, GoPro, webcam | Webcam seulement | **Écart majeur** : Canon 2000D (fiche A1) |
 | Qualité photo | Pleine résolution du capteur | Image du flux vidéo 1280×720 | **Écart majeur** (fiche A1) |
 | Modes | Photo, GIF, boomerang, vidéo, 360 | Photo, rafale avec choix | Écart (fiche C1) |
-| Modèles d'impression | Éditeur de modèles, plusieurs photos par tirage, 4×6 et bandes 2×6 | Un cadre PNG par thème, 1 photo par tirage 10×15 | Choix assumé (fiche C2) |
+| Modèles d'impression | Éditeur de modèles, plusieurs photos par tirage, 4×6 et bandes 2×6 | Un cadre PNG par thème, 1 photo par tirage 10×15, ou un montage de 2 à 4 photos en option | Choix assumé (fiche C2) |
 | Effets | Filtres, LUT, fond vert, stickers, lissage de peau | 6 filtres en direct | Suffisant pour démarrer |
 | Partage | E-mail, SMS, QR (y compris hors ligne), microsite | Galerie sur le site de l'exploitant, envoyée à la main après l'événement (QR en maintenance) | Fait, U1 (§ 7, `docs/specs/GALLERY_UPLOAD.md`) |
 | Impression | Toute imprimante, envoi automatique, paiement | Impression directe, quota par événement, confirmation manuelle | Écart (fiche B3) |
@@ -658,10 +658,11 @@ sans aide en moins de 45 s.
 
 ### C2 — Format d'impression : 10×15 uniquement (décision prise)
 
-Un seul format : **10×15 cm (4×6), une photo par tirage**, avec le cadre du thème.
-Pas de bandes 2×6, pas de montage à plusieurs photos, pas de papier perforé.
-Le mode rafale reste un mode de prise de vue (plusieurs photos, chacune imprimable
-seule), pas un montage. Reste à faire sur ce format : composer à la taille exacte de
+Un seul format : **10×15 cm (4×6)**, une photo par tirage avec le cadre, pas de papier
+perforé. Décision revue le 30/12/2026 : un **montage** de plusieurs photos sur ce même
+10×15 est possible, en option désactivée par défaut (fait en 0.42.0,
+`docs/specs/COLLAGE.md`). Le mode rafale reste un mode de prise de vue (plusieurs photos,
+chacune imprimable seule). Reste à faire sur ce format : composer à la taille exacte de
 la zone imprimable de la DNP QW410 (voir « Spécificités DNP QW410 »).
 
 ### U2 — Gestes tactiles : suite (P2, M)

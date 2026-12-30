@@ -4,7 +4,7 @@
 //!
 //! Full-resolution JPEG encoding and frame compositing never run on egui's UI
 //! thread. The bounded queue prevents a burst of captures from exhausting RAM.
-use crate::{camera::Captured, compositor, effects::{self, PhotoFilter}, image_io};
+use crate::{camera::Captured, collage::Collage, compositor, effects::{self, PhotoFilter}, image_io};
 use image::RgbImage;
 use std::{
     fs,
@@ -28,6 +28,16 @@ pub struct PhotoCommand {
     pub framed: PathBuf,
 }
 
+/// Several saved photos on one print.
+pub struct CollageCommand {
+    pub session_id: String,
+    pub collage: Collage,
+    pub original: PathBuf,
+    pub framed: PathBuf,
+}
+
+enum Job { Photo(PhotoCommand), Collage(CollageCommand) }
+
 pub struct PhotoResult {
     pub session_id: String,
     pub original: PathBuf,
@@ -40,22 +50,25 @@ pub struct PhotoResult {
 pub enum PhotoEvent {
     Saved(PhotoResult),
     Failed(String),
+    Collage(Result<PhotoResult, String>),
 }
 
 pub struct PhotoWorker {
-    jobs: SyncSender<PhotoCommand>,
+    jobs: SyncSender<Job>,
     pub results: Receiver<PhotoEvent>,
 }
 
 impl PhotoWorker {
     pub fn start(wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         // At most one full-resolution capture can await processing.
-        let (jobs, rx) = mpsc::sync_channel::<PhotoCommand>(1);
+        let (jobs, rx) = mpsc::sync_channel::<Job>(1);
         let (tx, results) = mpsc::channel::<PhotoEvent>();
         thread::Builder::new().name("bs-photo".into()).spawn(move || {
             while let Ok(job) = rx.recv() {
-                let result = process(job).map(PhotoEvent::Saved)
-                    .unwrap_or_else(|error| PhotoEvent::Failed(error.to_string()));
+                let result = match job {
+                    Job::Photo(job) => process(job).map_or_else(|error| PhotoEvent::Failed(error.to_string()), PhotoEvent::Saved),
+                    Job::Collage(job) => PhotoEvent::Collage(process_collage(job).map_err(|error| error.to_string())),
+                };
                 if tx.send(result).is_err() { break; }
                 wake();
             }
@@ -63,7 +76,11 @@ impl PhotoWorker {
         Self { jobs, results }
     }
 
-    pub fn submit(&self, job: PhotoCommand) -> Result<(), &'static str> {
+    pub fn submit(&self, job: PhotoCommand) -> Result<(), &'static str> { self.send(Job::Photo(job)) }
+
+    pub fn submit_collage(&self, job: CollageCommand) -> Result<(), &'static str> { self.send(Job::Collage(job)) }
+
+    fn send(&self, job: Job) -> Result<(), &'static str> {
         self.jobs.try_send(job).map_err(|error| match error {
             TrySendError::Full(_) => "Photo processor is busy",
             TrySendError::Disconnected(_) => "Photo processor is unavailable",
@@ -108,19 +125,29 @@ fn process(job: PhotoCommand) -> io::Result<PhotoResult> {
         let _ = fs::remove_file(&job.original);
         return Err(error);
     }
+    Ok(finished(job.session_id, job.original, job.framed, composed))
+}
+
+/// The collage is stored like any photo (original and print, here the same picture), so
+/// maintenance, exports, the USB copy and the online gallery handle it without knowing.
+fn process_collage(job: CollageCommand) -> io::Result<PhotoResult> {
+    let sheet = job.collage.compose()?;
+    save_jpeg(&job.framed, &sheet, 94)?;
+    if let Err(error) = fs::copy(&job.framed, &job.original) {
+        for file in [&job.framed, &job.original] { let _ = fs::remove_file(file); }
+        return Err(error);
+    }
+    Ok(finished(job.session_id, job.original, job.framed, sheet))
+}
+
+fn finished(session_id: String, original: PathBuf, framed: PathBuf, composed: RgbImage) -> PhotoResult {
     // The on-screen preview never needs print resolution. Downscale here, on the
     // worker, so the UI thread uploads a small texture and holds no 6 MB bitmap.
     // A "blurred" backdrop for free: average down to 32 px, then upscale to 256 px
     // with a smooth filter; the GPU stretches it to the screen.
     let backdrop = compositor::smooth_backdrop(&composed);
     let preview = compositor::fit_within(&composed, PREVIEW_EDGE).unwrap_or(composed);
-    Ok(PhotoResult {
-        session_id: job.session_id,
-        original: job.original,
-        framed: job.framed,
-        preview,
-        backdrop,
-    })
+    PhotoResult { session_id, original, framed, preview, backdrop }
 }
 
 fn save_jpeg(path: &Path, image: &RgbImage, quality: u8) -> io::Result<()> {

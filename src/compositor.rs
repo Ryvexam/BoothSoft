@@ -191,12 +191,19 @@ pub fn compose_in_window(photo: RgbImage, print: &PrintFrame) -> RgbImage {
     let placed = cover(&photo, window.width, window.height);
     drop(photo);
     let mut canvas = RgbImage::from_pixel(width, height, image::Rgb([255, 255, 255]));
-    let row = window.width as usize * 3;
-    for (y, src) in placed.as_raw().chunks_exact(row).enumerate() {
-        let start = ((window.y as usize + y) * width as usize + window.x as usize) * 3;
-        canvas.as_mut()[start..start + row].copy_from_slice(src);
-    }
+    paste(&mut canvas, &placed, window.x, window.y);
     overlay(canvas, frame)
+}
+
+/// Copies a picture onto a larger one. What would fall outside is left out.
+pub fn paste(canvas: &mut RgbImage, picture: &RgbImage, x: u32, y: u32) {
+    let (width, height) = canvas.dimensions();
+    if x >= width || y >= height || picture.width() == 0 { return; }
+    let row = picture.width().min(width - x) as usize * 3;
+    for (line, src) in picture.as_raw().chunks_exact(picture.width() as usize * 3).take((height - y) as usize).enumerate() {
+        let start = ((y as usize + line) * width as usize + x as usize) * 3;
+        canvas.as_mut()[start..start + row].copy_from_slice(&src[..row]);
+    }
 }
 
 /// Draws the frame over the picture (alpha blending, integer arithmetic).
@@ -269,12 +276,18 @@ impl FrameRef {
 
     /// The print: photo over the whole sheet, frame on top.
     pub fn compose(&self, photo: RgbImage) -> io::Result<RgbImage> {
-        let Some(path) = self.path.as_deref() else { return Ok(cover(&photo, self.width, self.height)); };
+        if self.path.is_none() { return Ok(cover(&photo, self.width, self.height)); }
+        self.overlay(photo)
+    }
+
+    /// The frame over a finished sheet; without a frame, the sheet as it is.
+    pub fn overlay(&self, sheet: RgbImage) -> io::Result<RgbImage> {
+        let Some(path) = self.path.as_deref() else { return Ok(sheet); };
         let rgba = load_frame(path)?;
         if rgba.dimensions() != (self.width, self.height) {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "Frame changed on disk"));
         }
-        Ok(compose_owned(photo, Some(&PrintFrame { rgba, window: self.window })))
+        Ok(compose_owned(sheet, Some(&PrintFrame { rgba, window: self.window })))
     }
 }
 

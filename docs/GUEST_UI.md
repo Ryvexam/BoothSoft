@@ -335,3 +335,9 @@ without a working graphics driver). `scripts/build-booth.sh` builds with
 Moving scene behind the card, software rendering, development build (no LTO): 98.1 % of a
 core with the existing top-opening drawing (QW410), 101.3 % with the new front-opening one
 (HiTi P525L). It is drawn at 15 images/s and only while the printer needs a hand.
+
+## Collage, 0.42.0
+
+Software rendering, development build (no LTO), simulated camera, four scenarios at once on
+4 cores: live view 56–66 % of a core in every mode, 52–63 % with « Montage » chosen. Peak RSS
+through a whole collage (3 to 5 pictures developed): 173–176 MB.

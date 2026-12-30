@@ -112,7 +112,7 @@ ael.Component("imaging") {
     preserves = [ref.invariant("photo_in_the_frame_window")]
 }
 impl.Bind(ref.component("imaging")) {
-    owns = [impl.glob("src/photo_worker.rs"), impl.glob("src/compositor.rs"), impl.glob("src/effects.rs"), impl.glob("src/image_io.rs")]
+    owns = [impl.glob("src/photo_worker.rs"), impl.glob("src/compositor.rs"), impl.glob("src/collage.rs"), impl.glob("src/effects.rs"), impl.glob("src/image_io.rs")]
 }
 
 ael.Component("printing") {

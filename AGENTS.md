@@ -58,7 +58,7 @@ Refaire les captures et la démonstration du README : thème Party, caméra
 | Composant | Référence |
 | --- | --- |
 | Appareil photo | Canon EOS 2000D, relié en USB (`src/canon/`, `docs/CANON.md`) |
-| Imprimante | DNP QW410 (sublimation thermique, 300 dpi), tirage 10×15 uniquement, une photo par tirage |
+| Imprimante | DNP QW410 (sublimation thermique, 300 dpi), tirage 10×15 uniquement, une photo par tirage (ou un montage, en option) |
 | Écran | 15,6 pouces tactile, 16:9 (1920×1080 supposé), **aucun clavier ni souris** |
 | PC | Mini-PC Intel Core i5, 8 Go de RAM, SSD 256 Go, Windows |
 
@@ -101,7 +101,7 @@ Le développement se fait sur macOS (Mac du propriétaire) et se vérifie sur Li
     3 dernières versions des réglages, thèmes et cadres sont conservées.
 11. **Décisions déjà prises, à ne pas rouvrir** : thème ≠ cadre ≠ événement (voir § 1) ;
     la photo remplit tout le tirage sous le cadre ; pas de partage par QR code / e-mail /
-    SMS côté invités, pas de bandes 2×6 ni de montage à plusieurs photos, pas de fond vert,
+    SMS côté invités, pas de papier 2×6 perforé, pas de fond vert,
     pas de vidéo d'attraction, pas de cloud. Seule exception (décision du 18/11/2026) :
     l'exploitant peut envoyer à la main, depuis la maintenance, le ZIP d'un événement à
     **son propre site** (`docs/specs/GALLERY_UPLOAD.md`), désactivé par défaut. Seconde
@@ -109,6 +109,8 @@ Le développement se fait sur macOS (Mac du propriétaire) et se vérifie sur Li
     une version **signée** (`docs/specs/UPDATES.md`) ; jamais de recherche automatique.
     Troisième exception (28/12/2026) : la lecture, à la main, des commandes payées de la
     boutique de l'exploitant (`docs/specs/SHOP_ORDERS.md`), désactivée par défaut, sans rien y écrire.
+    Le montage de plusieurs photos sur un tirage, d'abord exclu, est accepté depuis le 30/12/2026
+    en option désactivée par défaut (`docs/specs/COLLAGE.md`).
     Voir `docs/ROADMAP.md` § 7.
 12. **Toute fonctionnalité est documentée et générique**, dans le même commit que son
     code : fiche ou spécification dans `docs/`, ligne dans `CHANGELOG.md`, carte du code
@@ -181,6 +183,7 @@ Accès maintenance dans un scénario : 5 clics rapides en (50, 50) sur le live.
 | `src/mjpeg.rs` | Décodage JPEG rapide (libjpeg-turbo), tolérant aux images corrompues |
 | `src/photo_worker.rs` | Fil photo : filtre, enregistrement, composition avec le cadre |
 | `src/compositor.rs` | Recadrage, redimensionnement (SIMD), pose du cadre PNG ; règle fixée par `docs/specs/frame-window-vectors.json` (partagée avec un site qui montre un aperçu) |
+| `src/collage.rs` | Montage : plusieurs photos sur un tirage, mises en page et composition (`docs/specs/COLLAGE.md`) |
 | `src/effects.rs` | Les 6 filtres (matrices couleur) |
 | `src/printer.rs` | Fil d'impression, imprimante par défaut, envoi au système |
 | `src/printer_models.rs` | Imprimantes photo reconnues (`COMPATIBILITY.md`) : nom de la file ou du pilote, tirages par rouleau, façon de s'ouvrir, choix du papier 10×15 |
@@ -239,6 +242,7 @@ Détail des fils, des écrans et des données : `docs/ARCHITECTURE.md`.
 | `docs/specs/THEME_EDITOR.md` | Éditeur du thème de l'entreprise | Chantier T1 |
 | `docs/specs/GUEST_BOOK.md` | Livre d'or vidéo (à débloquer) : test du micro, message vidéo avec le son, AVI MJPEG sans encodage | Chantier G1 |
 | `docs/specs/LANGUAGES.md` | Système de langues : anglais par défaut, français, espagnol, chinois | Chantier L1, et avant d'écrire un nouveau texte d'interface |
+| `docs/specs/COLLAGE.md` | Montage de plusieurs photos sur un tirage : mises en page, parcours, stockage | Avant de toucher à `collage.rs` |
 | `docs/specs/GALLERY_UPLOAD.md` | Envoi des photos au site de l'exploitant : limites, sécurité, protocole HTTP | Avant de toucher au réseau ou à l'export |
 | `docs/specs/SHOP_ORDERS.md` | Boutique en ligne (WooCommerce, PrestaShop, Shopify) : branchement, champs lus, règles, limites | Avant de toucher à `shop_orders.rs` ou de brancher une boutique |
 | `docs/specs/PRINTER_STATUS.md` | Imprimante auto-gérée : états lus, réactions, papier, animation 3D par modèle | Avant de toucher à l'impression |

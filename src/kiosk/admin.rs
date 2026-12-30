@@ -1288,6 +1288,11 @@ impl Kiosk {
                 });
             }
             divider(ui, pal);
+            row(ui, pal, tr!(fr: "Proposer le montage", en: "Offer collages"), tr!(fr: "Plusieurs photos sur un seul tirage 10×15, en plus des autres modes. Compte pour un tirage.", en: "Several photos on a single 4×6 print, next to the other modes. Counts as one print."), |ui| {
+                toggle(ui, pal, &mut self.storage.settings.collage_enabled);
+            });
+            if self.storage.settings.collage_enabled { self.collage_layouts(ui, pal); }
+            divider(ui, pal);
             row(ui, pal, tr!(fr: "Photos par séance (mode photo)", en: "Photos per session (photo mode)"), tr!(fr: "1 photo, ou une série validée une à une.", en: "1 photo, or a series approved one by one."), |ui| {
                 segmented(ui, pal, &mut self.storage.settings.shots_per_session, &[(1, "1"), (2, "2"), (3, "3"), (4, "4")]);
             });
@@ -1305,6 +1310,49 @@ impl Kiosk {
                     |v| if v == 0 { tr!(fr: "Illimité", en: "Unlimited").into() } else { v.to_string() });
             });
         });
+    }
+
+    /// Layouts of the collage, drawn as they will be printed (sheet, orientation, frame's window).
+    fn collage_layouts(&mut self, ui: &mut egui::Ui, pal: &Pal) {
+        let gap = 12.0;
+        let count = CollageLayout::ALL.len() as f32;
+        let size = Vec2::new(((ui.available_width() - gap * (count - 1.0)) / count).min(210.0), 190.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for layout in CollageLayout::ALL {
+                let (tile, response) = ui.allocate_exact_size(size, Sense::click());
+                if response.clicked() { self.storage.settings.collage_layout = layout; }
+                let selected = self.storage.settings.collage_layout == layout;
+                let painter = ui.painter();
+                let border = if selected { Stroke::new(3.0_f32, pal.primary) } else { Stroke::new(1.0_f32, pal.line) };
+                painter.rect(tile, CornerRadius::same(12), pal.bg, border, StrokeKind::Inside);
+                let sheet = self.collage_sheet(layout);
+                let paper = ui::fit(Vec2::new(sheet.width as f32, sheet.height as f32),
+                    Rect::from_min_max(tile.min + Vec2::splat(14.0), tile.max - Vec2::new(14.0, 58.0)));
+                let zoom = paper.width() / sheet.width as f32;
+                painter.rect(paper, CornerRadius::same(2), Color32::WHITE, Stroke::new(1.0_f32, pal.line), StrokeKind::Outside);
+                for cell in layout.cells(sheet.width, sheet.height, sheet.window, true) {
+                    let a = cell.area;
+                    let area = Rect::from_min_size(paper.min + Vec2::new(a.x as f32, a.y as f32) * zoom, Vec2::new(a.width as f32, a.height as f32) * zoom);
+                    painter.rect_filled(area, 0.0, if selected { pal.primary } else { Color32::from_gray(150) });
+                    painter.text(area.center(), Align2::CENTER_CENTER, cell.photo + 1, ui::bold(12.0), if selected { pal.on_primary } else { Color32::WHITE });
+                }
+                let (title, detail) = match layout {
+                    CollageLayout::Two => (tr!(fr: "2 photos", en: "2 photos"), tr!(fr: "Moitié-moitié", en: "Half and half")),
+                    CollageLayout::Four => (tr!(fr: "4 photos", en: "4 photos"), tr!(fr: "Même taille", en: "Same size")),
+                    CollageLayout::Thumbnails => (tr!(fr: "Vignettes", en: "Thumbnails"), tr!(fr: "1 grande + 3 petites", en: "1 large + 3 small")),
+                    CollageLayout::Strips => (tr!(fr: "Bandes", en: "Strips"), tr!(fr: "2 bandes à découper", en: "2 strips to cut")),
+                };
+                painter.text(Pos2::new(tile.center().x, tile.bottom() - 38.0), Align2::CENTER_CENTER, title, ui::bold(15.0), pal.ink);
+                painter.text(Pos2::new(tile.center().x, tile.bottom() - 18.0), Align2::CENTER_CENTER, detail, ui::body(13.0), pal.muted);
+            }
+        });
+        let note = match self.storage.settings.collage_layout {
+            CollageLayout::Strips => tr!(fr: "Deux bandes identiques de 5×15 avec le nom de l'événement, à couper aux ciseaux au milieu. Sans le cadre.", en: "Two identical 2×6 strips with the event's name, to cut in the middle with scissors. Without the frame."),
+            _ => tr!(fr: "Les photos se rangent dans la zone transparente du cadre de l'événement.", en: "The photos go into the transparent area of the event's frame."),
+        };
+        ui.label(text(note, 13.5, pal.muted));
+        ui.add_space(6.0);
     }
 
     fn page_printing(&mut self, ui: &mut egui::Ui, pal: &Pal) {

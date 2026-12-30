@@ -55,7 +55,8 @@ Réveil de l'interface : chaque fil reçoit une fonction qui appelle
   Countdown (3–10 s, 7 par défaut) ── photo simple ──▶ Processing ──▶ Review ──▶ Thanks (6 s) ──▶ Ready
      │                                               │  ▲
      │                                  « Reprendre » ┘  └ « Photo suivante » (séries 2–4)
-     └── rafale : N photos espacées de 0,9 s ──▶ Processing ──▶ Pick ──▶ Thanks ──▶ Ready
+     ├── rafale : N photos espacées de 0,9 s ──▶ Processing ──▶ Pick ──▶ Thanks ──▶ Ready
+     └── montage : N photos espacées de 3 s ──▶ Processing ──▶ Review ──▶ Thanks ──▶ Ready
 
   Error : se relance seul toutes les 5 s.      Admin : 5 touchers en haut à gauche du live
                                                (ou en haut à droite de la veille) + code PIN.
@@ -133,7 +134,7 @@ reprise au démarrage suivant.
 
 `event_name` (événement par défaut), `events` (planning : nom, date, début, fin),
 `theme_id`, `frame_path`, `camera_index`, `demo_mode`, `shots_per_session` (1–4, mode
-photo), `burst_enabled`, `burst_count` (3–10), `photo_timeout_seconds`, `session_limit`,
+photo), `burst_enabled`, `burst_count` (3–10), `collage_enabled`, `collage_layout`, `photo_timeout_seconds`, `session_limit`,
 `print_enabled`, `printer_name` (vide = imprimante par défaut du système), `max_copies`,
 `live_fps`, `sleep_minutes`, `wake_on_motion`, `fullscreen`, `admin_pin_hash` (bcrypt),
 `defaults_version` (migrations de valeurs par défaut : `Settings::migrate`).

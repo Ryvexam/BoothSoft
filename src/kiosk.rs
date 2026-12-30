@@ -3,8 +3,9 @@
 //! Native kiosk UI and its state machine. The CLI entrypoint lives in `main.rs`.
 use crate::{
     camera::{self, CameraCommand, CameraEvent, CameraWorker},
+    collage::{Collage, CollageLayout},
     compositor, devices, effects::{self, PhotoFilter}, model::{CurrentEvent, Screen, Session},
-    photo_worker::{PhotoCommand, PhotoEvent, PhotoWorker},
+    photo_worker::{CollageCommand, PhotoCommand, PhotoEvent, PhotoWorker},
     print_jobs, print_quota::PrintLedger, printer::{self, PrintEvent, PrintRequest, PrinterWorker},
     storage::{self, Storage}, theme, theme_config, theme_import,
 };
@@ -36,11 +37,14 @@ const ADMIN_TAP_WINDOW: Duration = Duration::from_secs(4);
 /// Pause between two burst photos: time to change pose, and for the photo
 /// worker to encode the previous one (so its queue never fills).
 const BURST_GAP: Duration = Duration::from_millis(900);
+/// The same for a collage: every photo is printed, so guests get time for each pose.
+const COLLAGE_GAP: Duration = Duration::from_secs(3);
 /// Longest edge of burst thumbnails (10 × ~0.6 MB of texture at most).
 const BURST_THUMB_EDGE: u32 = 420;
 
 /// One burst photo waiting in the picker.
 struct BurstShot {
+    original: PathBuf,
     framed: PathBuf,
     thumb: TextureHandle,
     copies: u8,
@@ -48,6 +52,8 @@ struct BurstShot {
 
 /// Burst in progress: captures requested, photos developed, picker state.
 struct Burst {
+    /// All photos go on one print instead of the picker.
+    collage: Option<CollageLayout>,
     total: u8,
     requested: u8,
     failed: u8,
@@ -65,9 +71,10 @@ struct Burst {
 }
 
 impl Burst {
-    fn new(total: u8) -> Self {
-        Self { total, requested: 0, failed: 0, shots: Vec::new(), next_at: None, selected: 0, big: None, swipe_from: None, drag_dx: 0.0, slide_dir: 0.0, confirm: false }
+    fn new(total: u8, collage: Option<CollageLayout>) -> Self {
+        Self { collage, total, requested: 0, failed: 0, shots: Vec::new(), next_at: None, selected: 0, big: None, swipe_from: None, drag_dx: 0.0, slide_dir: 0.0, confirm: false }
     }
+    fn gap(&self) -> Duration { if self.collage.is_some() { COLLAGE_GAP } else { BURST_GAP } }
     fn developed(&self) -> bool { self.shots.len() + usize::from(self.failed) >= usize::from(self.total) }
     fn copies(&self) -> u32 { self.shots.iter().map(|s| u32::from(s.copies)).sum() }
 }
@@ -81,7 +88,7 @@ const REVIEW_TITLES: [(&str, &str); 5] = [("Magnifique !", "Gorgeous!"), ("Super
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(25);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum GuestMode { Photo, Burst, GuestBook }
+enum GuestMode { Photo, Burst, Collage, GuestBook }
 
 /// How long the licence attribution stays on screen after launch.
 const ATTRIBUTION_SPLASH: Duration = Duration::from_secs(5);
@@ -204,6 +211,8 @@ pub struct Kiosk {
     /// System printer used when none was chosen in maintenance (cached lookup).
     pub(crate) system_printer: Option<String>,
     burst: Option<Burst>,
+    /// The print under review is a collage: « Reprendre » starts all its photos again.
+    collage_review: bool,
     /// Heartbeat for boothsoft-guard (None when not guarded).
     pulse: Option<crate::watchdog::UiPulse>,
     started_at: Instant,
@@ -334,7 +343,7 @@ impl Kiosk {
             failed_pin_attempts: 0, pin_blocked_until: None,
             active_filter: PhotoFilter::Original, preview_filtered: None,
             frames: [None, None], silhouettes: [None, None], frame_path_loaded: String::new(), frame_checked: Instant::now(), event_cache: std::cell::RefCell::new(None), guest_portrait: false,
-            art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, photos: None, event_export: None, guest_mode: GuestMode::Photo, video_mode: false, movie_note: None, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), brightness_note: None, camera_page, upload: admin::UploadAdmin::default(), shop: admin::ShopAdmin::default(), update: admin::UpdateAdmin::default(), keyboard: admin::TouchKeyboard::default(), update_channel, update_confirmed: false, autostart: None,
+            art: None, flash_at: None, thanks_at: None, thanks_copies: 0, copies_picker: None, copies_confirm: false, print_seq: 0, system_printer: None, burst: None, collage_review: false, pulse, started_at: Instant::now(), logged_status: String::new(), logged_screen: None, error_since: None, camera_lost: false, camera_kick: None, disk_free: None, event_sizes: None, pending_disk_delete: None, photos: None, event_export: None, guest_mode: GuestMode::Photo, video_mode: false, movie_note: None, guestbook: None, thanks_message: None, gb_admin: admin::GuestBookAdmin::default(), providers, camera_info: camera::SourceStatus::default(), brightness_note: None, camera_page, upload: admin::UploadAdmin::default(), shop: admin::ShopAdmin::default(), update: admin::UpdateAdmin::default(), keyboard: admin::TouchKeyboard::default(), update_channel, update_confirmed: false, autostart: None,
             admin_taps: (0, Instant::now()), notice: None, review_title: 0,
             live: None, live_checked: false, fullscreen_check: (Instant::now() + Duration::from_millis(800), 0, 0), numeral: ui::BigNumeral::default(), renderer: String::new(),
         }
@@ -504,7 +513,7 @@ impl Kiosk {
         match self.storage.new_session() {
             Ok(session) => {
                 crate::log::info(format!("Session {} started (event: {}, mode: {})", session.id, session.event_name,
-                    if self.burst_choice() > 1 { "burst" } else { "single" }));
+                    match self.guest_mode { GuestMode::Burst => "burst", GuestMode::Collage => "collage", _ => "single" }));
                 self.session = Some(session);
                 self.review_title = (self.review_title + 1) % REVIEW_TITLES.len();
                 // Do not reopen the USB device on every new guest session.
@@ -526,7 +535,8 @@ impl Kiosk {
         self.shot_started = Some(Instant::now());
         self.focus_sent = false;
         let burst = self.burst_choice();
-        self.burst = (burst > 1).then(|| Burst::new(burst));
+        let collage = (self.guest_mode == GuestMode::Collage).then_some(self.storage.settings.collage_layout);
+        self.burst = (burst > 1).then(|| Burst::new(burst, collage));
         self.screen = Screen::Countdown;
     }
 
@@ -544,7 +554,7 @@ impl Kiosk {
         let submitted = self.processor.submit(request);
         if let Some(burst) = self.burst.as_mut() {
             match submitted {
-                Ok(()) if burst.requested < burst.total => burst.next_at = Some(Instant::now() + BURST_GAP),
+                Ok(()) if burst.requested < burst.total => burst.next_at = Some(Instant::now() + burst.gap()),
                 Ok(()) => {
                     burst.next_at = None;
                     self.camera.send(CameraCommand::SetPreviewEnabled(false));
@@ -582,11 +592,32 @@ impl Kiosk {
                             let small = compositor::fit_within(&result.preview, BURST_THUMB_EDGE);
                             let index = burst.shots.len();
                             let thumb = texture(ctx, &format!("burst-{index}"), small.as_ref().unwrap_or(&result.preview));
-                            burst.shots.push(BurstShot { framed: result.framed, thumb, copies: 0 });
+                            burst.shots.push(BurstShot { original: result.original, framed: result.framed, thumb, copies: 0 });
                         }
                         Err(error) => { self.status = format!("Cannot register photo: {error}"); burst.failed += 1; }
                     }
                     self.burst_progress();
+                }
+                PhotoEvent::Collage(Ok(result)) => {
+                    let Some(session) = self.session.as_mut().filter(|s| s.id == result.session_id) else { continue; };
+                    if let Err(error) = self.storage.register_shot(session, &result.original) {
+                        self.status = format!("Cannot register collage: {error}");
+                        self.open_picker();
+                        continue;
+                    }
+                    self.burst = None;
+                    self.collage_review = true;
+                    self.review = Some(texture(ctx, "photo-review", &result.preview));
+                    self.review_backdrop = Some(texture(ctx, "photo-backdrop", &result.backdrop));
+                    self.preview_filtered = None;
+                    self.last_export = Some(result.framed);
+                    self.status = "Collage ready".into();
+                    if self.screen != Screen::Admin { self.screen = Screen::Review; }
+                    self.last_touch = Instant::now();
+                }
+                PhotoEvent::Collage(Err(error)) => {
+                    self.status = format!("Collage failed: {error}");
+                    if self.burst.is_some() { self.open_picker(); }
                 }
                 PhotoEvent::Failed(error) if self.burst.is_some() => {
                     self.status = format!("Photo processing failed: {error}");
@@ -623,12 +654,42 @@ impl Kiosk {
         }
     }
 
-    /// Every burst photo developed: open the picker (or fail if none survived).
+    /// Every burst photo developed: make the collage or open the picker (or fail if none survived).
     fn burst_progress(&mut self) {
-        let can_print = self.printing_on() && self.copies_available() > 0;
-        let Some(burst) = self.burst.as_mut() else { return; };
+        let Some(burst) = self.burst.as_ref() else { return; };
         if !burst.developed() || burst.requested < burst.total { return; }
         if burst.shots.is_empty() { self.screen = Screen::Error; return; }
+        let Some(layout) = burst.collage else { self.open_picker(); return; };
+        let photos = burst.shots.iter().map(|s| s.original.clone()).collect();
+        let Some(session) = self.session.as_ref() else { return; };
+        let (original, framed) = self.storage.next_shot_targets(session);
+        let command = CollageCommand {
+            session_id: session.id.clone(), original, framed,
+            collage: Collage { layout, sheet: self.collage_sheet(layout), footer: self.collage_footer(), photos },
+        };
+        if let Err(error) = self.processor.submit_collage(command) {
+            self.status = error.to_owned();
+            self.open_picker();
+        }
+    }
+
+    /// The sheet a collage is composed on, in the current orientation.
+    fn collage_sheet(&self, layout: CollageLayout) -> compositor::FrameRef {
+        let plain = compositor::FrameRef::plain(1200, 1800);
+        layout.sheet(self.active_frame().or_else(|| self.print_portrait().then_some(&plain)))
+    }
+
+    /// Name written under the strips: the event's, not the name every new installation starts with.
+    fn collage_footer(&self) -> String {
+        let name = self.current_event().name;
+        if ["Votre événement", "Your event"].contains(&name.trim()) { String::new() } else { name.trim().to_owned() }
+    }
+
+    /// The developed photos, each printable on its own. Also the way out when a collage
+    /// could not be made: guests never lose their photos.
+    fn open_picker(&mut self) {
+        let can_print = self.printing_on() && self.copies_available() > 0;
+        let Some(burst) = self.burst.as_mut().filter(|b| !b.shots.is_empty()) else { return; };
         // One copy of the first photo preselected: printing is one tap away.
         if can_print { burst.shots[0].copies = 1; }
         burst.selected = 0;
@@ -737,6 +798,7 @@ impl Kiosk {
         self.copies_picker = None;
         self.copies_confirm = false;
         self.burst = None;
+        self.collage_review = false;
         self.guest_mode = GuestMode::Photo;
         self.guest_portrait = false;
         if self.guestbook.take().is_some_and(|g| g.is_recording()) {
@@ -1064,11 +1126,23 @@ impl Kiosk {
             .or_else(|| self.preview_filtered.as_ref().map(TextureHandle::size_vec2))
     }
 
+    /// Size of what is printed from the next photo: the whole print, or its cell in a collage.
+    fn printed_size(&self) -> Option<Vec2> {
+        let (width, height) = if self.guest_mode == GuestMode::Collage {
+            let layout = self.storage.settings.collage_layout;
+            let taken = self.burst.as_ref().map_or(0, |b| if b.next_at.is_some() { b.requested } else { b.requested.saturating_sub(1) });
+            layout.photo_shape(&self.collage_sheet(layout), !self.collage_footer().is_empty(), taken.min(layout.photos() - 1))
+        } else {
+            self.active_frame().map(|f| (f.width, f.height))?
+        };
+        Some(Vec2::new(width as f32, height.max(1) as f32))
+    }
+
     /// Where the live picture goes on the screen, so that the whole print stays visible.
     /// Paints the bands left around it, if any.
     fn live_rect(&self, painter: &egui::Painter, screen: Rect) -> Rect {
-        let (Some(camera), Some(frame)) = (self.camera_size(), self.active_frame()) else { return screen; };
-        let view = ui::live_view_rect(camera, Vec2::new(frame.width as f32, frame.height as f32), screen);
+        let (Some(camera), Some(print)) = (self.camera_size(), self.printed_size()) else { return screen; };
+        let view = ui::live_view_rect(camera, print, screen);
         for band in [
             Rect::from_min_max(screen.min, Pos2::new(view.left(), screen.bottom())),
             Rect::from_min_max(Pos2::new(view.right(), screen.top()), screen.max),
@@ -1082,11 +1156,10 @@ impl Kiosk {
 
     /// Where the print falls on the screen (centre crop to the frame's ratio).
     fn print_region(&self, rect: Rect) -> Option<Rect> {
-        let (Some(camera), Some(frame)) = (self.camera_size(), self.active_frame()) else { return None; };
+        let (Some(camera), Some(print)) = (self.camera_size(), self.printed_size()) else { return None; };
         // The guide shows what will be printed: the whole print, the photo covers it under the frame.
-        let print_ratio = frame.width as f32 / frame.height.max(1) as f32;
         // Printed region in camera UV (centre crop), then in screen space.
-        let print_uv = ui::cover_uv(camera, Vec2::new(print_ratio, 1.0));
+        let print_uv = ui::cover_uv(camera, print);
         let shown_uv = ui::cover_uv(camera, rect.size());
         let to_x = |u: f32| rect.left() + (u - shown_uv.min.x) / (shown_uv.max.x - shown_uv.min.x) * rect.width();
         let to_y = |v: f32| rect.top() + (v - shown_uv.min.y) / (shown_uv.max.y - shown_uv.min.y) * rect.height();
@@ -1100,9 +1173,9 @@ impl Kiosk {
     }
 
     /// The frame as a see-through black shape, as dark as the areas the print cuts: guests
-    /// see where to stand. Not for guest-book videos, which are placed in the frame's window.
+    /// see where to stand. Not for guest-book videos and collages, which are placed in the frame's window.
     fn paint_silhouette(&self, painter: &egui::Painter, rect: Rect) {
-        if self.guest_mode == GuestMode::GuestBook { return; }
+        if matches!(self.guest_mode, GuestMode::GuestBook | GuestMode::Collage) { return; }
         let outline = self.silhouettes[usize::from(self.print_portrait())].as_ref();
         if let (Some(outline), Some(area)) = (outline, self.print_region(rect)) {
             outline.paint(&painter.with_clip_rect(rect), area, OUTSIDE_PRINT);
@@ -1149,7 +1222,11 @@ impl Kiosk {
 
     /// Photos of the next burst, or 1 when the guest chose a single photo.
     fn burst_choice(&self) -> u8 {
-        if self.guest_mode == GuestMode::Burst { self.storage.settings.burst_size() } else { 1 }
+        match self.guest_mode {
+            GuestMode::Burst => self.storage.settings.burst_size(),
+            GuestMode::Collage => self.storage.settings.collage_layout.photos(),
+            GuestMode::Photo | GuestMode::GuestBook => 1,
+        }
     }
 
     fn shot_progress(&self) -> Option<(usize, usize)> {
@@ -1192,7 +1269,9 @@ impl Kiosk {
                 &hint, ui::bold(22.0 * scale), Color32::WHITE);
         }
         let fresh = self.session.as_ref().is_none_or(|s| s.shots.is_empty());
-        if fresh && self.guest_mode != GuestMode::GuestBook
+        // Strips are always cut from a portrait sheet: nothing to choose.
+        let strips = self.guest_mode == GuestMode::Collage && self.storage.settings.collage_layout == CollageLayout::Strips;
+        if fresh && self.guest_mode != GuestMode::GuestBook && !strips
             && self.storage.settings.print_orientation == crate::model::PrintOrientation::Guest {
             self.paint_orientation_switch(ui, &painter, rect.translate(Vec2::new(0.0, -slide)), scale, &pal);
         }
@@ -1224,6 +1303,7 @@ impl Kiosk {
     fn guest_modes(&self) -> Vec<GuestMode> {
         let mut modes = vec![GuestMode::Photo];
         if self.storage.settings.burst_enabled { modes.push(GuestMode::Burst); }
+        if self.storage.settings.collage_enabled { modes.push(GuestMode::Collage); }
         if self.guestbook_on() { modes.push(GuestMode::GuestBook); }
         modes
     }
@@ -1231,11 +1311,13 @@ impl Kiosk {
     /// "Une photo | Rafale ×5 | Livre d'or" switch at the top of the live view.
     fn paint_mode_switch(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, rect: Rect, scale: f32, pal: &Palette) {
         let count = self.storage.settings.burst_size();
+        let collage = self.storage.settings.collage_layout.photos();
         let modes = self.guest_modes();
         if !modes.contains(&self.guest_mode) { self.guest_mode = GuestMode::Photo; }
         let labels: Vec<String> = modes.iter().map(|m| match m {
             GuestMode::Photo => tr!(fr: "Une photo", en: "Single photo").to_owned(),
             GuestMode::Burst => tr!(fr: format!("Rafale ×{count}"), en: format!("Burst ×{count}")),
+            GuestMode::Collage => tr!(fr: format!("Montage ×{collage}"), en: format!("Collage ×{collage}")),
             GuestMode::GuestBook => tr!(fr: "Livre d’or", en: "Guest book").to_owned(),
         }).collect();
         let font = ui::bold(19.0 * scale);
@@ -1276,6 +1358,7 @@ impl Kiosk {
         }
         let hint = match self.guest_mode {
             GuestMode::Burst => tr!(fr: format!("{count} photos à la suite : changez de pose entre chaque !"), en: format!("{count} photos in a row: change your pose each time!")),
+            GuestMode::Collage => tr!(fr: format!("{collage} photos réunies en une seule : une pose pour chacune !"), en: format!("{collage} photos in one picture: one pose for each!")),
             GuestMode::GuestBook => tr!(fr: format!("Laissez un message vidéo pour {}", self.recipient()), en: format!("Leave a video message for {}", self.recipient())),
             GuestMode::Photo => tr!(fr: "Placez-vous dans le cadre", en: "Step into the frame").to_owned(),
         };
@@ -1385,7 +1468,10 @@ impl Kiosk {
                 if self.storage.settings.demo_mode { self.take_demo_photo(ctx); }
                 else { self.camera.send(CameraCommand::Capture); }
             } else {
-                ctx.request_repaint_after(at - Instant::now());
+                let wait = at - Instant::now();
+                // A collage counts the seconds down between two photos.
+                let second = Duration::from_millis(u64::from(wait.subsec_millis()) + 1);
+                ctx.request_repaint_after(if self.guest_mode == GuestMode::Collage { wait.min(second) } else { wait });
             }
         }
         // Safety net only: the camera thread shoots twice, then falls back to the live image.
@@ -1452,6 +1538,7 @@ impl Kiosk {
         self.paint_backdrop(&painter, rect, &pal, 200);
         ui::icon(&painter, rect.center() - Vec2::new(0.0, 40.0), 72.0, pal.accent, Icon::Camera);
         let text = match self.burst.as_ref() {
+            Some(burst) if burst.collage.is_some() && burst.developed() => tr!(fr: "On assemble votre montage…", en: "Putting your collage together…").to_owned(),
             Some(burst) => tr!(fr: format!("Développement de vos photos… {} / {}", burst.shots.len(), burst.total), en: format!("Developing your photos… {} of {}", burst.shots.len(), burst.total)),
             None => tr!(fr: "Développement de votre photo…", en: "Developing your photo…").to_owned(),
         };
@@ -1473,7 +1560,8 @@ impl Kiosk {
         painter.rect_filled(rect, 0.0, Color32::from_black_alpha(150));
 
         let progress = self.session.as_ref().map_or(0, |s| s.shots.len());
-        let total = usize::from(self.storage.settings.shots_per_session.max(1));
+        // A collage is always the end of its session, whatever the photo mode's series.
+        let total = if self.collage_review { 1 } else { usize::from(self.storage.settings.shots_per_session.max(1)) };
         let final_shot = progress >= total;
         let printing = self.printing_on();
         let labels = theme::active().map(|t| t.config.ui.clone());
@@ -1535,6 +1623,8 @@ impl Kiosk {
         let title = painter.layout_no_wrap(tr!(fr: title_fr, en: title_en).to_owned(), ui::display(40.0 * scale), Color32::WHITE);
         let title_h = title.size().y;
         let body = if !final_shot { tr!(fr: "On enchaîne avec la suivante ?", en: "Ready for the next one?") }
+            else if self.collage_review && can_print { tr!(fr: "Imprimez-le ou terminez sans tirage.", en: "Print it, or finish without a print.") }
+            else if self.collage_review { tr!(fr: "Il rejoint l’album de l’événement.", en: "It goes into the event’s album.") }
             else if can_print { tr!(fr: "Imprimez-la ou terminez sans tirage.", en: "Print it, or finish without a print.") }
             else { tr!(fr: "Elle rejoint l’album de l’événement.", en: "It goes into the event’s album.") };
         let timeout = Duration::from_secs(self.storage.settings.photo_timeout_seconds.into());
@@ -1562,11 +1652,14 @@ impl Kiosk {
         match pressed {
             Some("retake") => {
                 if let Some(session) = self.session.as_mut() {
-                    if let Err(error) = self.storage.remove_last_shot(session) {
+                    // A collage goes with all its photos, the only ones of the session.
+                    let removed = if self.collage_review { session.shots.len() } else { 1 };
+                    if let Err(error) = (0..removed).try_for_each(|_| self.storage.remove_last_shot(session)) {
                         self.status = format!("Retake error: {error}");
                     } else {
                         // Retakes stay in the same session and do not consume the session allowance.
                         self.review = None;
+                        self.collage_review = false;
                         self.screen = Screen::Ready;
                         if !self.storage.settings.demo_mode {
                             self.camera.send(CameraCommand::SetPreviewEnabled(true));

@@ -69,6 +69,10 @@ pub struct Settings {
     /// then `burst_count` quick photos and a picker.
     pub burst_enabled: bool,
     pub burst_count: u8,
+    /// Several photos on one print (`docs/specs/COLLAGE.md`), offered on the live view next
+    /// to the other modes. Off by default.
+    pub collage_enabled: bool,
+    pub collage_layout: crate::collage::CollageLayout,
     /// Video guest book (`docs/specs/GUEST_BOOK.md`): unlocked in maintenance, off by default.
     pub guestbook_enabled: bool,
     /// Longest message, 10…30 s; guests stop when they want.
@@ -369,6 +373,8 @@ impl Default for Settings {
             site_synced_at: String::new(),
             burst_enabled: true,
             burst_count: 5,
+            collage_enabled: false,
+            collage_layout: crate::collage::CollageLayout::Four,
             guestbook_enabled: false,
             guestbook_max_seconds: 30,
             guestbook_recipient: String::new(),
