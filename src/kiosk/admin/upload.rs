@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: CPAL-1.0
 // Copyright (c) 2026 Dôm'Booth and the BoothSoft contributors. See LICENSE (Exhibits A and B) and NOTICE.
-//! Maintenance → Données & export: sending an event's photos to the operator's website
+//! Maintenance › Système › Site & boutique: sending an event's photos to the operator's website
 //! (`docs/specs/GALLERY_UPLOAD.md`). Zipping, hashing and HTTP run on the `bs-upload`
 //! thread; the page only reads progress counters and a channel.
 
@@ -151,9 +151,15 @@ impl Kiosk {
         }
         self.poll_pairing();
         let key = self.upload_key();
-        card(ui, pal, tr!(fr: "Envoi des photos en ligne", en: "Online photo sending"),
-             tr!(fr: "Facultatif. Après l'événement, envoie le ZIP de l'événement à votre site, qui publie une galerie privée pour le client. Seule sortie réseau de la borne, toujours à la main.",
-                 en: "Optional. After the event, sends the event's ZIP to your website, which publishes a private gallery for the client. The booth's only network exit, always by hand."), |ui| {
+        let address = self.storage.settings.upload_url.trim();
+        let summary = match (address.is_empty(), key.is_some()) {
+            (true, _) => tr!(fr: "Non relié", en: "Not linked").to_owned(),
+            (false, true) => tr!(fr: format!("Relié : {address}"), en: format!("Linked: {address}")),
+            (false, false) => tr!(fr: format!("{address} · il manque la clé de la borne"), en: format!("{address} · the booth key is missing")),
+        };
+        fold(ui, pal, "site", tr!(fr: "Votre site", en: "Your website"), &summary, self.upload.pair.is_some(), |ui| {
+            ui.label(text(tr!(fr: "Facultatif. Après l'événement, envoie le ZIP de l'événement à votre site, qui publie une galerie privée pour le client. Seule sortie réseau de la borne, toujours à la main.",
+                 en: "Optional. After the event, sends the event's ZIP to your website, which publishes a private gallery for the client. The booth's only network exit, always by hand."), 14.0, pal.muted));
             row(ui, pal, tr!(fr: "Adresse du site", en: "Website address"), tr!(fr: "Vide : envoi désactivé.", en: "Empty: sending off."), |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.storage.settings.upload_url)
                     .font(ui::body(17.0)).desired_width(300.0).margin(Vec2::new(12.0, 10.0)).hint_text("https://…").char_limit(200));
@@ -260,7 +266,7 @@ impl Kiosk {
             }
         }
         if !ready {
-            ui.label(text(tr!(fr: "Réglez d'abord l'envoi en ligne (adresse et clé, page Données).", en: "Set up online sending first (address and key, Data page)."), 13.0, pal.muted));
+            ui.label(text(tr!(fr: "Réglez d'abord l'envoi en ligne (Système › Site & boutique).", en: "Set up online sending first (System › Website & shop)."), 13.0, pal.muted));
         } else if !self.storage.settings.site_synced_at.is_empty() {
             ui.label(text(tr!(fr: format!("Dernière synchronisation : {}", self.storage.settings.site_synced_at), en: format!("Last sync: {}", self.storage.settings.site_synced_at)), 13.0, pal.muted));
         } else {

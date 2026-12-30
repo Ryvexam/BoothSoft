@@ -226,7 +226,7 @@ impl Kiosk {
             }
         });
         if !controls.items.is_empty() {
-            card(ui, pal, tr!(fr: "Couleurs", en: "Colours"), "", |ui| {
+            fold(ui, pal, "camera-colours", tr!(fr: "Couleurs", en: "Colours"), tr!(fr: "Balance des blancs et style d'image.", en: "White balance and picture style."), false, |ui| {
                 for control in [Control::WhiteBalance, Control::PictureStyle] {
                     if let Some(state) = controls.items.iter().find(|s| s.control == control) { self.control_row(ui, pal, state); }
                 }
@@ -465,7 +465,11 @@ impl Kiosk {
     }
 
     fn card_camera_choice(&mut self, ui: &mut egui::Ui, pal: &Pal) {
-        card(ui, pal, tr!(fr: "Caméra utilisée", en: "Camera in use"), "", |ui| {
+        // Unfolded when there is something to choose: camera lost, or demo mode.
+        let summary = if self.storage.settings.demo_mode { tr!(fr: "Mode démo", en: "Demo mode").to_owned() } else { self.camera_label() };
+        let low = matches!(self.camera_info.power, camera::Power::Battery(level) if level <= 20);
+        let open = self.storage.settings.demo_mode || self.camera_lost || low;
+        fold(ui, pal, "camera-choice", tr!(fr: "Caméra utilisée", en: "Camera in use"), &summary, open, |ui| {
             let hint = if self.device_scan.is_some() { tr!(fr: "Recherche…", en: "Searching…").to_owned() } else { tr!(fr: format!("{} caméra(s) détectée(s)", self.cameras.len()), en: format!("{} camera(s) found", self.cameras.len())) };
             row(ui, pal, tr!(fr: "Caméra", en: "Camera"), &hint, |ui| {
                 if btn_enabled(ui, pal, self.device_scan.is_none(), tr!(fr: "Actualiser", en: "Refresh"), Btn::Secondary) { self.refresh_devices(ui.ctx()); }
@@ -484,7 +488,6 @@ impl Kiosk {
             });
             if let Some(info) = self.camera_info_label().filter(|_| !self.storage.settings.demo_mode && !self.camera_lost) {
                 divider(ui, pal);
-                let low = matches!(self.camera_info.power, camera::Power::Battery(level) if level <= 20);
                 ui.label(text(if low { tr!(fr: format!("{info} — batterie faible : branchez l'appareil sur secteur."), en: format!("{info} — low battery: plug the camera into mains power.")) } else { info },
                     14.0, if low { pal.warn } else { pal.muted }));
             }

@@ -439,7 +439,7 @@ emplacements de cadre** : un pour le paysage, un pour le portrait.
 
 > **Réalisé en partie (15/11/2026).** Orientation Paysage / Portrait / Au choix des
 > invités (`Settings::print_orientation`), cadre portrait du thème (`assets.frame_portrait`,
-> livré pour Party) ou PNG importé en maintenance (Impression › Format du tirage, 3 anciens
+> livré pour Party) ou PNG importé en maintenance (Impression › Format & cadres, 3 anciens
 > gardés dans `frames/history/`), fenêtre détectée (P4), guide de cadrage du live sur la
 > fenêtre, impression tournée d'un quart de tour sans déformation (P5, Windows : GDI ;
 > macOS / Linux : `lp -o fit-to-page`). Reste : cadres par événement (F1), caméra montée
@@ -627,7 +627,7 @@ cadence ; les deux sont gardés, comme `photo-01.jpg` et `photo-01-cadre.jpg`).
 
 ### 13.1 Planning synchronisé avec le site (0.23.0)
 
-Maintenance › Événement › Planning › **« Synchroniser avec le site »** (à la main, jamais
+Maintenance › Événements › Planning › **« Synchroniser avec le site »** (à la main, jamais
 automatique) : `GET /api/booth/events` donne les locations en cours et à venir de la borne.
 `model::merge_site_events` les range dans le planning :
 

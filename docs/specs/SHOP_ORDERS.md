@@ -6,9 +6,9 @@ Un exploitant qui vend ses locations sur **WooCommerce, PrestaShop ou Shopify** 
 les commandes payées dans le planning de la borne. Rien à installer sur la boutique : la
 borne lit les commandes par l'API de la boutique, avec une clé en **lecture seule**.
 
-1. Maintenance › Données & export › **Boutique en ligne** : plateforme, adresse, clé, puis
+1. Maintenance › Système › Site & boutique › **Boutique en ligne** : plateforme, adresse, clé, puis
    **Tester** (lit les commandes sans toucher au planning).
-2. Maintenance › Événements › **Récupérer les commandes**, à la main, quand la borne a Internet.
+2. Maintenance › Événements › Planning › **Récupérer les commandes**, à la main, quand la borne a Internet.
 
 ## Préparer le produit
 

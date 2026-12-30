@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: CPAL-1.0
 // Copyright (c) 2026 Dôm'Booth and the BoothSoft contributors. See LICENSE (Exhibits A and B) and NOTICE.
-//! Maintenance → Données & export: the operator's online shop; Événement › Planning:
+//! Maintenance › Système › Site & boutique: the operator's online shop; Événements › Planning:
 //! « Récupérer les commandes » (`docs/specs/SHOP_ORDERS.md`). HTTP runs on the `bs-shop` thread.
 
 use super::*;
@@ -104,7 +104,7 @@ impl Kiosk {
         let label = if reading { tr!(fr: "Lecture des commandes…", en: "Reading the orders…").to_owned() } else { tr!(fr: format!("⟳  Récupérer les commandes {name}"), en: format!("⟳  Get the {name} orders")) };
         if btn_enabled(ui, pal, ready && !reading, &label, Btn::Secondary) { self.start_shop_reading(ui.ctx(), false); }
         let last = &self.storage.settings.shop_synced_at;
-        let hint = if !ready { tr!(fr: "Réglez d’abord la boutique (adresse et clé, page Données).", en: "Set up the shop first (address and key, Data page).").to_owned() }
+        let hint = if !ready { tr!(fr: "Réglez d’abord la boutique (Système › Site & boutique).", en: "Set up the shop first (System › Website & shop).").to_owned() }
             else if last.is_empty() { tr!(fr: "Commandes jamais récupérées.", en: "Orders never read.").to_owned() }
             else { tr!(fr: format!("Dernière lecture des commandes : {last}"), en: format!("Orders last read: {last}")) };
         ui.label(text(hint, 13.0, pal.muted));
@@ -121,9 +121,15 @@ impl Kiosk {
     pub(super) fn card_shop(&mut self, ui: &mut egui::Ui, pal: &Pal) {
         self.poll_shop_reading(ui.ctx());
         let key = self.shop_key();
-        card(ui, pal, tr!(fr: "Boutique en ligne", en: "Online shop"),
-             tr!(fr: "Facultatif. Les locations payées sur votre boutique arrivent dans le planning : date, tirages, livre d’or vidéo. Lecture seule, toujours à la main.",
-                 en: "Optional. Rentals paid on your shop come into the planning: date, prints, video guest book. Read only, always by hand."), |ui| {
+        let name = self.storage.settings.shop_kind.name();
+        let summary = match (self.storage.settings.shop_kind, key.is_some()) {
+            (ShopKind::None, _) => tr!(fr: "Non reliée", en: "Not linked").to_owned(),
+            (_, true) => tr!(fr: format!("Reliée : {name}"), en: format!("Linked: {name}")),
+            (_, false) => tr!(fr: format!("{name} · il manque la clé"), en: format!("{name} · the key is missing")),
+        };
+        fold(ui, pal, "shop", tr!(fr: "Boutique en ligne", en: "Online shop"), &summary, false, |ui| {
+            ui.label(text(tr!(fr: "Facultatif. Les locations payées sur votre boutique arrivent dans le planning : date, tirages, livre d’or vidéo. Lecture seule, toujours à la main.",
+                 en: "Optional. Rentals paid on your shop come into the planning: date, prints, video guest book. Read only, always by hand."), 14.0, pal.muted));
             let mut choice = match self.storage.settings.shop_kind { ShopKind::None => 0, ShopKind::WooCommerce => 1, ShopKind::PrestaShop => 2, ShopKind::Shopify => 3 };
             segmented_wide(ui, pal, &mut choice, &[(0, tr!(fr: "Aucune", en: "None")), (1, "WooCommerce"), (2, "PrestaShop"), (3, "Shopify")]);
             let kind = match choice { 1 => ShopKind::WooCommerce, 2 => ShopKind::PrestaShop, 3 => ShopKind::Shopify, _ => ShopKind::None };

@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-30
+
+### Changed
+- Simpler maintenance: the menu has five categories that unfold one at a time (Événements, Prise de vue, Impression, Apparence, Système) under « Vue d'ensemble ». Opening one shows its first page, and long pages are split: Séance photo, Format & cadres, Site & boutique and Assistance are now pages of their own.
+- Settings that are rarely touched are in folded cards with a one-line summary (website and shop links, printer state and paper, microphone and sound, USB copy, times and limits…). Cards that need attention start unfolded; the self-checks take one line when all is well.
+- « Impressions à vérifier » comes first on the printer page.
+
+### Fixed
+- The touch keyboard choice no longer makes its card wider than the others.
+
 ## [0.38.0] - 2026-12-28
 
 ### Added

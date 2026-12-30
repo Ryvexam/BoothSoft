@@ -3,13 +3,16 @@
 //! Protected maintenance UI: device discovery, theming, quota administration.
 //! All scanning, ZIP import and printer management stays outside the guest hot path.
 //!
-//! Layout: top bar (logo, status, "Retour aux photos"), sidebar of sections,
-//! one scrolling page of cards, and a sticky save bar while edits are pending.
+//! Layout: top bar (logo, status, "Retour aux photos"), menu of pages sorted into
+//! categories that unfold (`nav.rs`), one scrolling page of cards, and a sticky save bar while edits are pending.
 //! Everything is touch-sized (44 px targets) because the booth has no keyboard.
 use super::*;
 use crate::model::{EventSlot, Settings};
 use eframe::egui::{Align, FontId, Layout, Margin, Sense, StrokeKind, UiBuilder};
 
+mod nav;
+use nav::fold;
+pub(super) use nav::{AdminGroup, AdminSection};
 mod upload;
 mod shop;
 mod photos;
@@ -42,52 +45,6 @@ impl PendingLeave {
             Self::CloseApp => (tr!(fr: "Fermer sans enregistrer ?", en: "Close without saving?"), tr!(fr: "Enregistrer et fermer BoothSoft", en: "Save and close BoothSoft"), tr!(fr: "Fermer sans enregistrer", en: "Close without saving")),
             Self::Lock => (tr!(fr: "Verrouiller sans enregistrer ?", en: "Lock without saving?"), tr!(fr: "Enregistrer et verrouiller", en: "Save and lock"), tr!(fr: "Verrouiller sans enregistrer", en: "Lock without saving")),
             Self::Discard => (tr!(fr: "Abandonner les modifications ?", en: "Discard your changes?"), "", tr!(fr: "Oui, abandonner", en: "Yes, discard")),
-        }
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
-pub(super) enum AdminSection {
-    #[default]
-    Overview,
-    Event,
-    Printing,
-    Camera,
-    Display,
-    Theme,
-    Security,
-    Data,
-    GuestBook,
-}
-
-impl AdminSection {
-    const ALL: [Self; 9] = [Self::Overview, Self::Event, Self::GuestBook, Self::Printing, Self::Camera, Self::Display, Self::Theme, Self::Security, Self::Data];
-
-    fn title(self) -> &'static str {
-        match self {
-            Self::Overview => tr!(fr: "Vue d'ensemble", en: "Overview"),
-            Self::Event => tr!(fr: "Événements", en: "Events"),
-            Self::Printing => tr!(fr: "Impression", en: "Printing"),
-            Self::Camera => tr!(fr: "Appareil photo", en: "Camera"),
-            Self::Display => tr!(fr: "Écran & veille", en: "Screen & sleep"),
-            Self::Theme => tr!(fr: "Thème", en: "Theme"),
-            Self::Security => tr!(fr: "Sécurité", en: "Security"),
-            Self::Data => tr!(fr: "Données & export", en: "Data & export"),
-            Self::GuestBook => tr!(fr: "Livre d'or", en: "Guest book"),
-        }
-    }
-
-    fn subtitle(self) -> &'static str {
-        match self {
-            Self::Overview => tr!(fr: "L'état de la borne en un coup d'œil.", en: "The booth at a glance."),
-            Self::Event => tr!(fr: "Planning des événements et déroulé de la séance photo.", en: "Event schedule and how a photo session runs."),
-            Self::Printing => tr!(fr: "Imprimante, exemplaires et tirages prévus pour l'événement.", en: "Printer, copies and prints planned for the event."),
-            Self::Camera => tr!(fr: "Mise au point, lumière et couleurs. L'aperçu montre chaque changement.", en: "Focus, light and colours. The preview shows every change."),
-            Self::Display => tr!(fr: "Langue, fluidité du live et mise en veille.", en: "Language, live view smoothness and sleep."),
-            Self::Theme => tr!(fr: "Habillage de la borne : couleurs, logo, cadre d'impression.", en: "The booth's look: colours, logo, print frame."),
-            Self::Security => tr!(fr: "Code d'accès à la maintenance.", en: "Maintenance access code."),
-            Self::Data => tr!(fr: "Photos enregistrées, exports et assistance à distance.", en: "Saved photos, exports and remote support."),
-            Self::GuestBook => tr!(fr: "Messages vidéo des invités : écouter, supprimer, remettre à l'organisateur.", en: "Guests' video messages: play, delete, hand over to the host."),
         }
     }
 }
@@ -591,7 +548,7 @@ impl Kiosk {
         crate::log::info("Maintenance unlocked");
         self.admin_authorized = true;
         self.admin_saved = Some(self.storage.settings.clone());
-        self.admin_section = AdminSection::Overview;
+        self.open_section(AdminSection::Overview);
     }
 
     /// Printer that will actually receive prints, for display (no subprocess).
@@ -800,12 +757,16 @@ impl Kiosk {
                 match section {
                     AdminSection::Overview => self.page_overview(ui, &pal),
                     AdminSection::Event => self.page_event(ui, &pal),
+                    AdminSection::Session => self.page_session(ui, &pal),
                     AdminSection::Printing => self.page_printing(ui, &pal),
+                    AdminSection::Frames => self.card_print_format(ui, &pal),
                     AdminSection::Camera => self.page_camera(ui, &pal),
                     AdminSection::Display => self.page_display(ui, &pal),
                     AdminSection::Theme => self.page_theme(ui, &pal),
                     AdminSection::Security => self.page_security(ui, &pal),
                     AdminSection::Data => self.page_data(ui, &pal),
+                    AdminSection::Online => self.page_online(ui, &pal),
+                    AdminSection::Support => self.page_support(ui, &pal),
                     AdminSection::GuestBook => self.page_guestbook(ui, &pal),
                 }
             });
@@ -931,7 +892,7 @@ impl Kiosk {
                 ui.label(RichText::new("Maintenance").font(ui::display(22.0)).color(pal.primary));
                 ui.label(strong(concat!("v", env!("CARGO_PKG_VERSION")), 13.0, pal.muted));
             });
-            // Worker statuses ("Camera…", "Photo…") are diagnostics, shown on the Données page.
+            // Worker statuses ("Camera…", "Photo…") are diagnostics, shown on the Assistance page.
             let technical = ["Data:", "Camera", "Photo", "Print job", "Job ", "Session", "Storage"]
                 .iter().any(|prefix| self.status.starts_with(prefix));
             let line = if self.status.is_empty() || technical {
@@ -954,43 +915,6 @@ impl Kiosk {
                 pill(ui, pal, if !printing { tr!(fr: "Impression désactivée", en: "Printing off") } else if printer_ok { tr!(fr: "Imprimante prête", en: "Printer ready") } else { tr!(fr: "Pas d'imprimante", en: "No printer") }, printer_ok);
                 let camera_ok = self.storage.settings.demo_mode || self.selected_camera().is_some();
                 pill(ui, pal, if self.storage.settings.demo_mode { tr!(fr: "Mode démo", en: "Demo mode") } else if camera_ok { tr!(fr: "Caméra prête", en: "Camera ready") } else { tr!(fr: "Pas de caméra", en: "No camera") }, camera_ok);
-            }
-        });
-    }
-
-    fn render_sidebar(&mut self, ui: &mut egui::Ui, pal: &Pal) {
-        ui.spacing_mut().item_spacing.y = 4.0;
-        let printer_missing = self.storage.settings.print_enabled && self.effective_printer().is_none() && self.device_scan.is_none();
-        for section in AdminSection::ALL {
-            let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), Sense::click());
-            let selected = self.admin_section == section;
-            let painter = ui.painter();
-            if selected {
-                // The highlight glides from the previous section.
-                let y = ui::glide(ui.ctx(), "admin-nav-y", rect.top());
-                let pill = Rect::from_min_size(Pos2::new(rect.left(), y), rect.size());
-                painter.rect_filled(pill, CornerRadius::same(12), ui::alpha(pal.side_ink, 34));
-                painter.rect_filled(Rect::from_min_size(pill.left_top() + Vec2::new(0.0, 11.0), Vec2::new(4.0, 24.0)), CornerRadius::same(2), pal.side_ink);
-            } else if response.hovered() {
-                painter.rect_filled(rect, CornerRadius::same(12), ui::alpha(pal.side_ink, 14));
-            }
-            let font = if selected { ui::bold(16.0) } else { ui::body(16.0) };
-            painter.text(rect.left_center() + Vec2::new(18.0, 0.0), Align2::LEFT_CENTER, section.title(), font,
-                if selected { pal.side_ink } else { ui::alpha(pal.side_ink, 190) });
-            if section == AdminSection::Printing && printer_missing {
-                painter.circle_filled(Pos2::new(rect.right() - 18.0, rect.center().y), 5.0, pal.warn);
-            }
-            if response.clicked() { self.admin_section = section; }
-        }
-        // While the touch keyboard is up there may be no room: the credit comes back with the full menu.
-        if ui.available_height() < 90.0 { return; }
-        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            let faint = ui::alpha(pal.side_ink, 140);
-            ui.label(text(if self.software_renderer() { tr!(fr: "Rendu logiciel (sans GPU)", en: "Software rendering (no GPU)") } else { tr!(fr: "Rendu GPU", en: "GPU rendering") }, 12.5, faint));
-            ui.label(text(format!("{} · v{}", crate::ATTRIBUTION, env!("CARGO_PKG_VERSION")), 12.5, faint));
-            if let Some(active) = theme::active() {
-                ui.label(strong(tr!(fr: format!("Thème {}", active.config.name), en: format!("Theme {}", active.config.name)), 13.5, pal.side_ink));
             }
         });
     }
@@ -1172,7 +1096,7 @@ impl Kiosk {
                     let value_galley = painter.layout_job(job);
                     painter.galley(inner.left_top() + Vec2::new(0.0, 24.0), value_galley, pal.ink);
                     painter.text(inner.left_bottom(), Align2::LEFT_BOTTOM, hint, ui::body(13.5), pal.muted);
-                    if response.clicked() { self.admin_section = *target; }
+                    if response.clicked() { self.open_section(*target); }
                 }
             });
             ui.add_space(gap - 10.0);
@@ -1337,14 +1261,19 @@ impl Kiosk {
             self.storage.settings.active_event = folder;
         }
 
-        card(ui, pal, tr!(fr: "Événement par défaut", en: "Default event"), tr!(fr: "Utilisé les jours sans événement au planning.", en: "Used on days with no planned event."), |ui| {
+        let default_event = if self.storage.settings.event_name.trim().is_empty() { tr!(fr: "Sans nom", en: "Unnamed").to_owned() } else { self.storage.settings.event_name.clone() };
+        let summary = tr!(fr: format!("{default_event} · utilisé les jours sans événement au planning."), en: format!("{default_event} · used on days with no planned event."));
+        fold(ui, pal, "default-event", tr!(fr: "Événement par défaut", en: "Default event"), &summary, false, |ui| {
             row(ui, pal, tr!(fr: "Nom", en: "Name"), tr!(fr: "Affiché sur l'écran de veille.", en: "Shown on the sleep screen."), |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.storage.settings.event_name)
                     .font(ui::body(17.0)).desired_width(300.0).margin(Vec2::new(12.0, 10.0)).hint_text(tr!(fr: "Mariage Léa & Hugo", en: "Léa & Hugo's wedding")));
             });
         });
 
-        card(ui, pal, tr!(fr: "Séance photo", en: "Photo session"), "", |ui| {
+    }
+
+    fn page_session(&mut self, ui: &mut egui::Ui, pal: &Pal) {
+        card(ui, pal, "", "", |ui| {
             row(ui, pal, tr!(fr: "Compte à rebours", en: "Countdown"), tr!(fr: "Avant chaque photo, le temps de se placer.", en: "Before each photo, time to get in place."), |ui| {
                 step_u8(ui, pal, &mut self.storage.settings.countdown_seconds, (3, 10), 1, |v| format!("{v} s"));
             });
@@ -1362,7 +1291,11 @@ impl Kiosk {
             row(ui, pal, tr!(fr: "Photos par séance (mode photo)", en: "Photos per session (photo mode)"), tr!(fr: "1 photo, ou une série validée une à une.", en: "1 photo, or a series approved one by one."), |ui| {
                 segmented(ui, pal, &mut self.storage.settings.shots_per_session, &[(1, "1"), (2, "2"), (3, "3"), (4, "4")]);
             });
-            divider(ui, pal);
+        });
+        let (back, limit) = (self.storage.settings.photo_timeout_seconds, self.storage.settings.session_limit);
+        let summary = if limit == 0 { tr!(fr: format!("Retour au live après {back} s · séances illimitées"), en: format!("Back to live view after {back} s · unlimited sessions")) }
+            else { tr!(fr: format!("Retour au live après {back} s · {limit} séances par événement"), en: format!("Back to live view after {back} s · {limit} sessions per event")) };
+        fold(ui, pal, "session-limits", tr!(fr: "Durées et limites", en: "Times and limits"), &summary, false, |ui| {
             row(ui, pal, tr!(fr: "Retour automatique au live", en: "Automatic return to live view"), tr!(fr: "Si les invités laissent l'aperçu sans rien toucher.", en: "When guests leave the preview untouched."), |ui| {
                 step_u16(ui, pal, &mut self.storage.settings.photo_timeout_seconds, (15, 300), 15, |v| format!("{v} s"));
             });
@@ -1375,7 +1308,7 @@ impl Kiosk {
     }
 
     fn page_printing(&mut self, ui: &mut egui::Ui, pal: &Pal) {
-        self.card_print_format(ui, pal);
+        self.card_prints_to_check(ui, pal);
         let printing = self.storage.settings.print_enabled;
         card(ui, pal, "", "", |ui| {
             row(ui, pal, tr!(fr: "Proposer l'impression", en: "Offer printing"), tr!(fr: "Bouton « Imprimer » sur l'aperçu de la photo.", en: "“Print” button on the photo preview."), |ui| {
@@ -1421,50 +1354,6 @@ impl Kiosk {
             self.quota_draft_event.clone_from(&event);
         }
         let quota = self.print_ledger.events.get(&event).cloned().unwrap_or_default();
-        if self.storage.settings.print_enabled {
-            card(ui, pal, tr!(fr: "État de l'imprimante et papier", en: "Printer state and paper"), tr!(fr: "Lu en continu dans la file d'impression de l'ordinateur. Les tirages sortis sont confirmés tout seuls.", en: "Read continuously from the computer's print queue. Prints that came out are confirmed by themselves."), |ui| {
-                row(ui, pal, tr!(fr: "État", en: "State"), &self.printer_state_label(), |_| {});
-                divider(ui, pal);
-                // Model drawn on the guests' printer card when paper, ribbon or a door needs a hand.
-                let mut model = super::printer_3d::MODELS.iter().position(|(id, _)| *id == self.storage.settings.printer_model).unwrap_or(0) as u8;
-                let names: Vec<(u8, &str)> = super::printer_3d::MODELS.iter().enumerate()
-                    .map(|(i, (_, name))| (i as u8, if name.is_empty() { tr!(fr: "Générique", en: "Generic") } else { *name })).collect();
-                row(ui, pal, tr!(fr: "Modèle d'imprimante", en: "Printer model"), tr!(fr: "Dessiné en 3D sur l'alerte des invités : capot, ruban, bac, rouleau.", en: "Drawn in 3D on the guests' alert: door, ribbon, box, roll."), |ui| {
-                    segmented_wide(ui, pal, &mut model, &names);
-                    if btn(ui, pal, tr!(fr: "Voir l'animation", en: "Show the animation"), Btn::Secondary).clicked() { self.printing.preview = Some(Instant::now()); }
-                });
-                self.storage.settings.printer_model = super::printer_3d::MODELS[usize::from(model).min(super::printer_3d::MODELS.len() - 1)].0.to_owned();
-                if let Some(since) = self.printing.preview {
-                    let guide = super::printer_3d::Guide::Media;
-                    let t = since.elapsed().as_secs_f32();
-                    if t > super::printer_3d::loop_seconds(guide) { self.printing.preview = None; } else {
-                        let (stage, _) = ui.allocate_exact_size(Vec2::new(ui.available_width().min(520.0), 300.0), Sense::hover());
-                        ui.painter().rect_filled(stage, CornerRadius::same(12), Color32::from_white_alpha(235));
-                        super::printer_3d::paint(ui.painter(), stage, &self.storage.settings.printer_model, guide, t, pal.accent);
-                        ui.label(strong(super::printer_3d::steps(guide)[super::printer_3d::step_at(guide, t)], 15.0, pal.ink));
-                        ui.ctx().request_repaint_after(Duration::from_millis(66));
-                    }
-                }
-                divider(ui, pal);
-                row(ui, pal, tr!(fr: "Tirages par rouleau", en: "Prints per roll"), tr!(fr: "Écrit sur la boîte du papier (rouleau et ruban vont ensemble). 0 = non compté.", en: "Written on the paper box (roll and ribbon go together). 0 = not counted."), |ui| {
-                    step_u16(ui, pal, &mut self.storage.settings.paper_roll_capacity, (0, 1000), 10, |v| if v == 0 { tr!(fr: "Non compté", en: "Not counted").into() } else { format!("{v}") });
-                });
-                if self.storage.settings.paper_roll_capacity > 0 {
-                    divider(ui, pal);
-                    let since = if self.printing.paper.changed.is_empty() { String::new() } else { tr!(fr: format!("Changé le {}. ", self.printing.paper.changed), en: format!("Changed on {}. ", self.printing.paper.changed)) };
-                    let hint = tr!(fr: format!("{since}Remis à zéro tout seul quand l'imprimante repart après « plus de papier »."), en: format!("{since}Reset by itself when the printer works again after “out of paper”."));
-                    row(ui, pal, &tr!(fr: format!("Papier restant : environ {}", self.paper_left().unwrap_or(0)), en: format!("Paper left: about {}", self.paper_left().unwrap_or(0))), &hint, |ui| {
-                        if btn(ui, pal, tr!(fr: "Rouleau changé", en: "Roll changed"), Btn::Secondary).clicked() {
-                            self.printing.paper.roll_changed();
-                            self.status = match self.printing.paper.save(&self.storage.root) {
-                                Ok(()) => { crate::log::info("Paper: roll changed in maintenance"); tr!(fr: "Compteur de papier remis à zéro", en: "Paper counter reset").into() }
-                                Err(error) => tr!(fr: format!("Compteur non enregistré : {error}"), en: format!("Counter not saved: {error}")),
-                            };
-                        }
-                    });
-                }
-            });
-        }
         card(ui, pal, &tr!(fr: format!("Tirages · {event}"), en: format!("Prints · {event}")), tr!(fr: "Le nombre de tirages prévus au contrat pour l'événement en cours. 0 = illimité.", en: "Prints included in the contract for the current event. 0 = unlimited."), |ui| {
             row(ui, pal, tr!(fr: "Tirages prévus", en: "Planned prints"), "", |ui| {
                 step_u32(ui, pal, &mut self.quota_draft, (0, 100_000), 10, |v| if v == 0 { tr!(fr: "Illimité", en: "Unlimited").into() } else { v.to_string() });
@@ -1496,7 +1385,56 @@ impl Kiosk {
                 }
             });
         });
+        let mut summary = self.printer_state_label();
+        if let Some(left) = self.paper_left() { summary.push_str(&tr!(fr: format!(" · papier restant : environ {left}"), en: format!(" · paper left: about {left}"))); }
+        // Opens by itself when the printer needs a hand.
+        fold(ui, pal, "printer-paper", tr!(fr: "État de l'imprimante et papier", en: "Printer state and paper"), &summary, self.printer_needs_care(), |ui| {
+            ui.label(text(tr!(fr: "Lu en continu dans la file d'impression de l'ordinateur. Les tirages sortis sont confirmés tout seuls.", en: "Read continuously from the computer's print queue. Prints that came out are confirmed by themselves."), 14.0, pal.muted));
+            // Model drawn on the guests' printer card when paper, ribbon or a door needs a hand.
+            let mut model = super::printer_3d::MODELS.iter().position(|(id, _)| *id == self.storage.settings.printer_model).unwrap_or(0) as u8;
+            let names: Vec<(u8, &str)> = super::printer_3d::MODELS.iter().enumerate()
+                .map(|(i, (_, name))| (i as u8, if name.is_empty() { tr!(fr: "Générique", en: "Generic") } else { *name })).collect();
+            row(ui, pal, tr!(fr: "Modèle d'imprimante", en: "Printer model"), tr!(fr: "Dessiné en 3D sur l'alerte des invités : capot, ruban, bac, rouleau.", en: "Drawn in 3D on the guests' alert: door, ribbon, box, roll."), |ui| {
+                segmented_wide(ui, pal, &mut model, &names);
+                if btn(ui, pal, tr!(fr: "Voir l'animation", en: "Show the animation"), Btn::Secondary).clicked() { self.printing.preview = Some(Instant::now()); }
+            });
+            self.storage.settings.printer_model = super::printer_3d::MODELS[usize::from(model).min(super::printer_3d::MODELS.len() - 1)].0.to_owned();
+            if let Some(since) = self.printing.preview {
+                let guide = super::printer_3d::Guide::Media;
+                let t = since.elapsed().as_secs_f32();
+                if t > super::printer_3d::loop_seconds(guide) { self.printing.preview = None; } else {
+                    let (stage, _) = ui.allocate_exact_size(Vec2::new(ui.available_width().min(520.0), 300.0), Sense::hover());
+                    ui.painter().rect_filled(stage, CornerRadius::same(12), Color32::from_white_alpha(235));
+                    super::printer_3d::paint(ui.painter(), stage, &self.storage.settings.printer_model, guide, t, pal.accent);
+                    ui.label(strong(super::printer_3d::steps(guide)[super::printer_3d::step_at(guide, t)], 15.0, pal.ink));
+                    ui.ctx().request_repaint_after(Duration::from_millis(66));
+                }
+            }
+            divider(ui, pal);
+            row(ui, pal, tr!(fr: "Tirages par rouleau", en: "Prints per roll"), tr!(fr: "Écrit sur la boîte du papier (rouleau et ruban vont ensemble). 0 = non compté.", en: "Written on the paper box (roll and ribbon go together). 0 = not counted."), |ui| {
+                step_u16(ui, pal, &mut self.storage.settings.paper_roll_capacity, (0, 1000), 10, |v| if v == 0 { tr!(fr: "Non compté", en: "Not counted").into() } else { format!("{v}") });
+            });
+            if self.storage.settings.paper_roll_capacity > 0 {
+                divider(ui, pal);
+                let since = if self.printing.paper.changed.is_empty() { String::new() } else { tr!(fr: format!("Changé le {}. ", self.printing.paper.changed), en: format!("Changed on {}. ", self.printing.paper.changed)) };
+                let hint = tr!(fr: format!("{since}Remis à zéro tout seul quand l'imprimante repart après « plus de papier »."), en: format!("{since}Reset by itself when the printer works again after “out of paper”."));
+                row(ui, pal, &tr!(fr: format!("Papier restant : environ {}", self.paper_left().unwrap_or(0)), en: format!("Paper left: about {}", self.paper_left().unwrap_or(0))), &hint, |ui| {
+                    if btn(ui, pal, tr!(fr: "Rouleau changé", en: "Roll changed"), Btn::Secondary).clicked() {
+                        self.printing.paper.roll_changed();
+                        self.status = match self.printing.paper.save(&self.storage.root) {
+                            Ok(()) => { crate::log::info("Paper: roll changed in maintenance"); tr!(fr: "Compteur de papier remis à zéro", en: "Paper counter reset").into() }
+                            Err(error) => tr!(fr: format!("Compteur non enregistré : {error}"), en: format!("Counter not saved: {error}")),
+                        };
+                    }
+                });
+            }
+        });
+    }
 
+    /// Prints the computer accepted without saying whether they came out: first on the page.
+    fn card_prints_to_check(&mut self, ui: &mut egui::Ui, pal: &Pal) {
+        if !self.storage.settings.print_enabled { return; }
+        let event = self.current_event().name;
         let jobs: Vec<_> = self.print_jobs.jobs.iter()
             .filter(|(_, job)| job.reservation_id == event
                 && matches!(job.status, print_jobs::JobStatus::Pending | print_jobs::JobStatus::Submitted))
@@ -1559,9 +1497,12 @@ impl Kiosk {
             row(ui, pal, tr!(fr: "Réveil automatique", en: "Automatic wake-up"), tr!(fr: "La borne se réveille quand quelqu'un s'approche.", en: "The booth wakes up when someone walks up."), |ui| {
                 toggle(ui, pal, &mut self.storage.settings.wake_on_motion);
             });
-            divider(ui, pal);
+        });
+        let started = *self.autostart.get_or_insert_with(crate::autostart::is_enabled);
+        let summary = if started { tr!(fr: "Clavier tactile, plein écran · lancée avec l'ordinateur", en: "Touch keyboard, full screen · starts with the computer") } else { tr!(fr: "Clavier tactile, plein écran, lancement au démarrage", en: "Touch keyboard, full screen, start with the computer") };
+        fold(ui, pal, "display-computer", tr!(fr: "Borne et ordinateur", en: "Booth and computer"), summary, false, |ui| {
             row(ui, pal, tr!(fr: "Clavier tactile", en: "Touch keyboard"), tr!(fr: "S'ouvre en touchant un champ de texte. Auto : se cache si un vrai clavier est branché.", en: "Opens when a text field is touched. Auto: hides when a real keyboard is used."), |ui| {
-                segmented(ui, pal, &mut self.storage.settings.touch_keyboard, &[(2, tr!(fr: "Non", en: "Off")), (1, tr!(fr: "Oui", en: "On")), (0, "Auto")]);
+                segmented_wide(ui, pal, &mut self.storage.settings.touch_keyboard, &[(2, tr!(fr: "Non", en: "Off")), (1, tr!(fr: "Oui", en: "On")), (0, "Auto")]);
             });
             divider(ui, pal);
             row(ui, pal, tr!(fr: "Plein écran", en: "Full screen"), tr!(fr: "Mode borne : aucune fenêtre ni barre visible.", en: "Kiosk mode: no window or bar visible."), |ui| {
@@ -1580,9 +1521,6 @@ impl Kiosk {
                     }
                 }
             });
-        });
-        card(ui, pal, "", "", |ui| {
-            ui.label(text(self.renderer_summary(), 14.0, pal.muted));
         });
     }
 
@@ -1670,17 +1608,18 @@ impl Kiosk {
     fn page_data(&mut self, ui: &mut egui::Ui, pal: &Pal) {
         self.disk_warning(ui, pal);
         self.card_events_on_disk(ui, pal);
-        self.card_gallery_upload(ui, pal);
-        self.card_shop(ui, pal);
-        card(ui, pal, tr!(fr: "Copie de secours sur clé USB", en: "Backup copy on a USB key"), tr!(fr: "Chaque photo est copiée en double sur la clé branchée à la borne (dossier BoothSoft-backup), en continu. Une clé branchée en cours de soirée rattrape tout.", en: "Every photo is copied to the key plugged into the booth (BoothSoft-backup folder), continuously. A key plugged in during the evening catches up."), |ui| {
-            row(ui, pal, tr!(fr: "Copier sur la clé USB", en: "Copy to the USB key"), &self.usb_label(), |ui| {
+        let summary = self.usb_label();
+        fold(ui, pal, "usb-copy", tr!(fr: "Copie de secours sur clé USB", en: "Backup copy on a USB key"), &summary, false, |ui| {
+            ui.label(text(tr!(fr: "Chaque photo est copiée en double sur la clé branchée à la borne (dossier BoothSoft-backup), en continu. Une clé branchée en cours de soirée rattrape tout.", en: "Every photo is copied to the key plugged into the booth (BoothSoft-backup folder), continuously. A key plugged in during the evening catches up."), 14.0, pal.muted));
+            row(ui, pal, tr!(fr: "Copier sur la clé USB", en: "Copy to the USB key"), "", |ui| {
                 toggle(ui, pal, &mut self.storage.settings.usb_backup);
             });
         });
         let photos: usize = self.storage.sessions.iter().map(|session| session.shots.len()).sum();
         let messages = crate::guestbook::list(&self.storage.root.join("sessions").join(self.current_event().folder));
         let message_seconds: f64 = messages.iter().map(|m| m.info.seconds).sum();
-        card(ui, pal, tr!(fr: "Photos et messages", en: "Photos and messages"), "", |ui| {
+        let summary = tr!(fr: format!("{photos} photo(s) · {} séance(s)", self.storage.sessions.len()), en: format!("{photos} photo(s) · {} session(s)", self.storage.sessions.len()));
+        fold(ui, pal, "photo-counts", tr!(fr: "Compteurs", en: "Counters"), &summary, false, |ui| {
             row(ui, pal, tr!(fr: "Séances enregistrées", en: "Saved sessions"), "", |ui| { ui.label(strong(self.storage.sessions.len().to_string(), 17.0, pal.ink)); });
             divider(ui, pal);
             row(ui, pal, "Photos", "", |ui| { ui.label(strong(photos.to_string(), 17.0, pal.ink)); });
@@ -1690,14 +1629,8 @@ impl Kiosk {
                     ui.label(strong(format!("{} · {}", messages.len(), duration_label(message_seconds)), 17.0, pal.ink));
                 });
             }
-            divider(ui, pal);
-            ui.label(text(tr!(fr: format!("Version : BoothSoft {}", env!("CARGO_PKG_VERSION")), en: format!("Version: BoothSoft {}", env!("CARGO_PKG_VERSION"))), 13.5, pal.muted));
-            ui.label(text(tr!(fr: format!("Stockage : {}", self.storage.disk_location().display()), en: format!("Storage: {}", self.storage.disk_location().display())), 13.5, pal.muted));
-            if let Some(logs) = crate::log::directory() {
-                ui.label(text(tr!(fr: format!("Journaux ({} derniers jours) : {}", crate::log::KEEP_DAYS, logs.display()), en: format!("Logs (last {} days): {}", crate::log::KEEP_DAYS, logs.display())), 13.5, pal.muted));
-            }
         });
-        card(ui, pal, tr!(fr: "Exporter", en: "Export"), tr!(fr: "Dernière séance contenant une photo.", en: "Last session with a photo."), |ui| {
+        fold(ui, pal, "quick-export", tr!(fr: "Export rapide", en: "Quick export"), tr!(fr: "Dernière photo ou planche de la dernière séance.", en: "Last photo, or contact sheet of the last session."), false, |ui| {
             ui.horizontal(|ui| {
                 if btn(ui, pal, tr!(fr: "Dernière photo (JPEG)", en: "Last photo (JPEG)"), Btn::Secondary).clicked() {
                     let found = self.storage.sessions.iter().find(|s| !s.shots.is_empty());
@@ -1715,8 +1648,24 @@ impl Kiosk {
                 ui.label(text(tr!(fr: format!("Dernier export : {}", path.display()), en: format!("Last export: {}", path.display())), 13.5, pal.muted));
             }
         });
+    }
+
+    fn page_online(&mut self, ui: &mut egui::Ui, pal: &Pal) {
+        self.card_gallery_upload(ui, pal);
+        self.card_shop(ui, pal);
+    }
+
+    fn page_support(&mut self, ui: &mut egui::Ui, pal: &Pal) {
+        card(ui, pal, tr!(fr: "Cette borne", en: "This booth"), "", |ui| {
+            ui.label(text(tr!(fr: format!("Version : BoothSoft {}", env!("CARGO_PKG_VERSION")), en: format!("Version: BoothSoft {}", env!("CARGO_PKG_VERSION"))), 13.5, pal.muted));
+            ui.label(text(tr!(fr: format!("Stockage : {}", self.storage.disk_location().display()), en: format!("Storage: {}", self.storage.disk_location().display())), 13.5, pal.muted));
+            if let Some(logs) = crate::log::directory() {
+                ui.label(text(tr!(fr: format!("Journaux ({} derniers jours) : {}", crate::log::KEEP_DAYS, logs.display()), en: format!("Logs (last {} days): {}", crate::log::KEEP_DAYS, logs.display())), 13.5, pal.muted));
+            }
+            ui.label(text(self.renderer_summary(), 13.5, pal.muted));
+        });
         let camera_status = self.status.clone();
-        card(ui, pal, tr!(fr: "Diagnostic caméra", en: "Camera check"), &camera_status, |ui| {
+        fold(ui, pal, "camera-check", tr!(fr: "Diagnostic caméra", en: "Camera check"), &camera_status, false, |ui| {
             ui.horizontal(|ui| {
                 if btn_enabled(ui, pal, !self.storage.settings.demo_mode, tr!(fr: "Tester la caméra", en: "Test the camera"), Btn::Secondary) {
                     self.camera.send(CameraCommand::Start { provider: self.storage.settings.camera_provider.clone(), index: self.storage.settings.camera_index });
@@ -1724,7 +1673,7 @@ impl Kiosk {
                 if btn(ui, pal, tr!(fr: "Arrêter", en: "Stop"), Btn::Secondary).clicked() { self.camera.send(CameraCommand::Stop); }
             });
         });
-        card(ui, pal, tr!(fr: "Assistance à distance", en: "Remote support"), "", |ui| {
+        fold(ui, pal, "remote-support", tr!(fr: "Assistance à distance", en: "Remote support"), tr!(fr: "Par un VPN installé sur l'ordinateur.", en: "Through a VPN installed on the computer."), false, |ui| {
             ui.label(text(tr!(fr: "Accès distant via un VPN installé sur l'ordinateur (ex. Tailscale).", en: "Remote access through a VPN installed on the computer (e.g. Tailscale)."), 14.0, pal.muted));
             ui.label(text(tr!(fr: "Connexion 4G et journaux : à contrôler depuis le système.", en: "4G connection and logs: check them from the system."), 14.0, pal.muted));
             ui.label(text(tr!(fr: "BoothSoft n'ouvre aucun port réseau.", en: "BoothSoft opens no network port."), 14.0, pal.muted));
@@ -1824,7 +1773,12 @@ impl Kiosk {
                 ui.add(egui::TextEdit::singleline(&mut self.storage.settings.guestbook_recipient)
                     .font(ui::body(17.0)).desired_width(300.0).margin(Vec2::new(12.0, 10.0)).hint_text(event_name).char_limit(80));
             });
-            divider(ui, pal);
+        });
+        if !self.storage.settings.guestbook_enabled { self.gb_admin.test_mic = None; return; }
+        let mic = if self.storage.settings.guestbook_mic.is_empty() { tr!(fr: "Micro par défaut du système", en: "System default microphone").to_owned() } else { self.storage.settings.guestbook_mic.clone() };
+        let volume = self.storage.settings.guestbook_playback_volume;
+        let summary = tr!(fr: format!("{mic} · relecture à {volume} %"), en: format!("{mic} · playback at {volume} %"));
+        let open = fold(ui, pal, "guestbook-sound", tr!(fr: "Micro et son", en: "Microphone and sound"), &summary, false, |ui| {
             // Microphone list, scanned once on a worker thread (can be slow).
             if self.gb_admin.mics.is_none() && self.gb_admin.mic_scan.is_none() {
                 let (tx, rx) = std::sync::mpsc::sync_channel(1);
@@ -1891,6 +1845,8 @@ impl Kiosk {
                 }
             }
         });
+        // Folding the card ends the test, like leaving the page.
+        if !open { self.gb_admin.test_mic = None; }
     }
 
     fn page_guestbook(&mut self, ui: &mut egui::Ui, pal: &Pal) {
@@ -2188,8 +2144,8 @@ impl Kiosk {
                 });
             }
             divider(ui, pal);
-            ui.label(text(tr!(fr: "Les cadres d'une location du site se récupèrent dans Événement › Planning (« Synchroniser avec le site ») et priment pendant cet événement.",
-                              en: "A website booking's frames come from Event › Schedule (“Sync with the website”) and take over during that event."), 13.0, pal.muted));
+            ui.label(text(tr!(fr: "Les cadres d'une location du site se récupèrent dans Événements › Planning (« Synchroniser avec le site ») et priment pendant cet événement.",
+                              en: "A website booking's frames come from Events › Schedule (“Sync with the website”) and take over during that event."), 13.0, pal.muted));
         });
         self.storage.settings.print_orientation = match choice { 0 => O::Landscape, 1 => O::Portrait, _ => O::Guest };
         if let Some(portrait) = reset {
@@ -2292,8 +2248,8 @@ impl Kiosk {
         if online {
             let key = self.upload_key().is_some();
             checks.push((key, tr!(fr: "Site de l'exploitant", en: "Operator's website").into(), if key {
-                tr!(fr: format!("{} : borne connectée (Données & export › Tester).", settings.upload_url.trim()), en: format!("{}: booth connected (Data & export › Test).", settings.upload_url.trim()))
-            } else { tr!(fr: "Adresse réglée mais pas de clé : « Connecter avec un QR code » dans Données & export.", en: "Address set but no key: “Connect with a QR code” in Data & export.").into() }));
+                tr!(fr: format!("{} : borne connectée (Système › Site & boutique › Tester).", settings.upload_url.trim()), en: format!("{}: booth connected (System › Website & shop › Test).", settings.upload_url.trim()))
+            } else { tr!(fr: "Adresse réglée mais pas de clé : « Connecter avec un QR code » dans Système › Site & boutique.", en: "Address set but no key: “Connect with a QR code” in System › Website & shop.").into() }));
         }
         if settings.usb_backup {
             let ok = self.usb_status.drive.is_some() && self.usb_status.error.is_none();
@@ -2304,7 +2260,8 @@ impl Kiosk {
         let attention = checks.iter().filter(|c| !c.0).count();
         let subtitle = if attention == 0 { tr!(fr: "Tout va bien. La borne surveille et répare seule ce qui suit.", en: "All good. The booth watches and repairs the following by itself.").to_owned() }
             else { tr!(fr: format!("{attention} point(s) à regarder (en orange)."), en: format!("{attention} item(s) to look at (in orange).")) };
-        card(ui, pal, tr!(fr: "Contrôles automatiques", en: "Self-checks"), &subtitle, |ui| {
+        // All good: one line is enough.
+        fold(ui, pal, "self-checks", tr!(fr: "Contrôles automatiques", en: "Self-checks"), &subtitle, attention > 0, |ui| {
             for (index, (ok, title, detail)) in checks.iter().enumerate() {
                 if index > 0 { divider(ui, pal); }
                 ui.horizontal(|ui| {
@@ -2340,11 +2297,11 @@ impl Kiosk {
         if space == Space::Ok { return; }
         let (title, body) = if space == Space::Full {
             (tr!(fr: format!("Mémoire pleine : {} libres", human(free)), en: format!("Storage full: {} free", human(free))),
-             tr!(fr: "La borne ne démarre plus de séance. Exportez puis supprimez d'anciens événements ci-dessous (Données & export).",
-                 en: "The booth starts no new session. Export, then delete old events (Data & export)."))
+             tr!(fr: "La borne ne démarre plus de séance. Exportez puis supprimez d'anciens événements (Événements › Photos & export).",
+                 en: "The booth starts no new session. Export, then delete old events (Events › Photos & export)."))
         } else {
             (tr!(fr: format!("Mémoire presque pleine : {} libres", human(free)), en: format!("Storage almost full: {} free", human(free))),
-             tr!(fr: "Exportez puis supprimez d'anciens événements dans Données & export.", en: "Export, then delete old events in Data & export."))
+             tr!(fr: "Exportez puis supprimez d'anciens événements dans Événements › Photos & export.", en: "Export, then delete old events in Events › Photos & export."))
         };
         egui::Frame::new().fill(ui::alpha(pal.warn, 30)).stroke(Stroke::new(1.0_f32, pal.warn)).corner_radius(14)
             .inner_margin(Margin::same(18)).show(ui, |ui| {

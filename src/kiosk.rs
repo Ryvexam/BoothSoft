@@ -128,6 +128,8 @@ pub struct Kiosk {
     /// Logo thumbnails of the installed themes, loaded when the Thème page opens.
     theme_thumbs: Option<Vec<(String, TextureHandle)>>,
     admin_section: admin::AdminSection,
+    /// Category unfolded in the maintenance menu.
+    admin_group: Option<admin::AdminGroup>,
     /// Action waiting for the « Quitter sans enregistrer ? » answer.
     pending_leave: Option<admin::PendingLeave>,
     /// Event of the schedule waiting for a delete confirmation.
@@ -316,7 +318,7 @@ impl Kiosk {
         }
         Self {
             storage, themes_root, installed_themes: Vec::new(), theme_choice,
-            theme_thumbs: None, admin_section: admin::AdminSection::default(), pending_leave: None, pending_event_delete: None, admin_saved: None,
+            theme_thumbs: None, admin_section: admin::AdminSection::default(), admin_group: None, pending_leave: None, pending_event_delete: None, admin_saved: None,
             themes_loaded: false, theme_status: String::new(), theme_import_rx: None,
             print_ledger, quota_draft_event: String::new(), quota_draft: 0,
             print_jobs, camera, processor, printer, printing: printing::Printing::new(&cc.egui_ctx, &storage_root_for_printing),

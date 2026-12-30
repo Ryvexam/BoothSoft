@@ -19,7 +19,7 @@ la borne (`cadre/`, `guestbook/`) : `storage::ZipLayout`.
 ## Limites (non négociables)
 
 - **Désactivé par défaut** : rien ne part tant qu'aucune adresse de site n'est réglée.
-- **Toujours à la main**, dans la maintenance (Données & export). Jamais pendant un événement,
+- **Toujours à la main**, dans la maintenance (Événements › Photos & export). Jamais pendant un événement,
   jamais automatiquement, jamais côté invités. Le QR code ne s'affiche que dans la maintenance.
 - **Seule sortie réseau** de BoothSoft ; aucune télémétrie, aucun port ouvert.
 - HTTPS obligatoire (HTTP accepté seulement vers `localhost` / `127.0.0.1`, pour les essais).
@@ -43,7 +43,7 @@ Chaque morceau porte en plus le secret de l'envoi (`uploadToken`).
 
 Ajout du 05/12/2026. Même principe que l'appairage d'une télé (RFC 8628, « device flow ») :
 
-1. Maintenance → Données & export → **Connecter avec un QR code** (l'adresse du site doit
+1. Maintenance → Système › Site & boutique → **Connecter avec un QR code** (l'adresse du site doit
    être réglée). La borne demande `POST /api/booth/pair` (sans clé) et reçoit un secret
    `deviceCode` qu'elle garde, un code court `userCode` et l'adresse de la page à scanner.
 2. La borne affiche le QR code de cette page et le code court. La page doit être sur
@@ -59,7 +59,7 @@ l'arrête. La saisie de la clé à la main reste possible.
 
 ## Parcours
 
-Maintenance → Données & export :
+Maintenance → Système › Site & boutique (étape 1), puis Événements › Photos & export :
 
 1. Carte **Envoi des photos en ligne** : adresse du site, clé de la borne (Enregistrer /
    Oublier la clé), **Tester** (ping).

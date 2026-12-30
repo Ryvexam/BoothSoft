@@ -185,11 +185,26 @@ themes/<id>/
 
 ## 8. Maintenance
 
-`src/kiosk/admin.rs`. Barre du haut, menu latéral (`AdminSection` : Vue d'ensemble,
-Événements, Impression, Appareil photo, Écran & veille, Thème, Sécurité, Données), page en cartes,
+`src/kiosk/admin.rs`. Barre du haut, menu latéral (`admin/nav.rs`), page en cartes,
 barre « Modifications non enregistrées » tant que `Settings` diffère de la copie
 enregistrée (`Kiosk::admin_saved`). Le thème et le code PIN s'enregistrent
 immédiatement (`save_only`), le reste au bouton Enregistrer ou en quittant.
+
+Menu : « Vue d'ensemble », puis cinq catégories (`AdminGroup`) qui se déplient une à la fois ;
+en ouvrir une affiche sa première page (`AdminSection`).
+
+| Catégorie | Pages |
+| --- | --- |
+| Événements | Planning · Photos & export |
+| Prise de vue | Séance photo · Appareil photo · Livre d'or |
+| Impression | Imprimante · Format & cadres |
+| Apparence | Thème · Écran & veille |
+| Système | Site & boutique · Sécurité · Assistance |
+
+Dans les pages, `card` porte les réglages courants et `nav::fold` ceux qu'on touche rarement :
+carte repliée avec un résumé d'une ligne. Son contenu ne s'exécute que dépliée : ce qui doit
+tourner en permanence (lecture d'un canal, par exemple) reste en dehors. Une carte qui demande
+une action (imprimante, caméra perdue, contrôle en orange) se présente dépliée.
 
 Sortie de la maintenance : `request_leave(PendingLeave)` exécute l'action tout de suite
 si `unsaved()` est vide, sinon ouvre la fenêtre « Quitter sans enregistrer ? »

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: CPAL-1.0
 // Copyright (c) 2026 Dôm'Booth and the BoothSoft contributors. See LICENSE (Exhibits A and B) and NOTICE.
-//! Maintenance → Données & export → « Photos » of a stored event: browse its photos and
+//! Maintenance › Événements › Photos & export › « Photos » of a stored event: browse its photos and
 //! delete the ones that must not be kept, nor be in the event's ZIP or online gallery.
 //! Thumbnails are decoded on the `bs-photo-thumbs` thread, one page (12) at a time, so
 //! memory stays small whatever the number of photos.

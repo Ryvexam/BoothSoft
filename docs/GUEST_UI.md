@@ -51,7 +51,7 @@ up (`wake_on_motion`, default on); a tap wakes it too.
   badges, "Imprimer N tirages" (confirmation above 3). Memory: thumbnails
   420 px + one full-size texture decoded on selection (+~15 MB, released when
   the session ends).
-* **Start with the computer** (Écran & veille): per-user start-up entry
+* **Start with the computer** (Apparence › Écran & veille): per-user start-up entry
   (Windows `HKCU\…\Run`, macOS LaunchAgent, Linux XDG autostart). The app opens
   full screen on the live view of the scheduled event. For an unattended booth
   also enable Windows automatic sign-in and disable sleep / screen saver.
@@ -171,7 +171,7 @@ The grid is painted shapes and short labels: no texture, no repaint loop.
 
 ### Maintenance: photos of a stored event (20/12/2026)
 
-Données & export › « Photos » on a stored event: its photos newest first, 12 per page
+Événements › Photos & export › « Photos » on a stored event: its photos newest first, 12 per page
 (thumbnails of the print, decoded on `bs-photo-thumbs`), tap to enlarge, « Supprimer cette
 photo » then « Supprimer définitivement ». The original and the print are erased and the
 session manifest rewritten (`Storage::delete_shot`), the USB backup copy is removed, so the
@@ -297,6 +297,16 @@ Synthetic camera (`=1`, 720p), 1280×800, no GPU, 4 vCPU; repaints from `BOOTHSO
 The microphone test and playback are held back by software drawing only. The 8.2 s message had
 492 images (60.0 per second) and none skipped. Over the no-GPU budget, for the length of a
 message only; not measured on the booth PC.
+
+### Maintenance menu with categories (30/12/2026)
+
+1280×800, no GPU, 4 vCPU, synthetic camera, average over the step.
+
+| Step | 0.38.0 | 0.39.0 |
+| --- | --- | --- |
+| Overview (2 s) | 11.4 %, 142.7 MB | 11.9 %, 143.0 MB |
+| Opening Événements (1 s) | 23.5 %, 143.7 MB | 21.7 %, 144.2 MB |
+| Page at rest (6 s) | 0.0 % | 0.0 % |
 
 ### Robustness fix
 

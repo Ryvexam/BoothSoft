@@ -35,7 +35,7 @@ côté invités.
 - **Désactivation automatique** : si une frappe d'un clavier physique est reçue
   (événement `egui::Event::Key` ou `Text` qui ne vient pas du clavier tactile), le
   clavier tactile se masque pour la suite de la session de maintenance. Réglage
-  « Clavier tactile : Automatique / Toujours / Jamais » dans Écran & veille.
+  « Clavier tactile : Automatique / Toujours / Jamais » dans Apparence › Écran & veille › Borne et ordinateur.
 - **Le champ reste visible** : la zone de contenu de la maintenance est réduite de la
   hauteur du clavier, et la page défile pour garder le champ actif au-dessus
   (`response.scroll_to_me(Some(Align::Center))` à l'apparition).

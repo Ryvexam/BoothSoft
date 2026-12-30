@@ -1,7 +1,7 @@
 # Copie de secours sur clé USB
 
 > Statut : livré en 0.20.0. Code : `src/usb_backup.rs`, réglage dans Maintenance ›
-> Données & export.
+> Événements › Photos & export.
 
 ## Ce que fait la borne
 
@@ -23,7 +23,7 @@ réseau.
 
 ## Où le voir
 
-- Données & export › « Copie de secours sur clé USB » : clé utilisée, « toutes les photos
+- Événements › Photos & export › « Copie de secours sur clé USB » : clé utilisée, « toutes les photos
   y sont » ou « copie en cours », nombre de fichiers copiés depuis le démarrage, erreur
   éventuelle (clé en lecture seule, pleine).
 - Vue d'ensemble › Contrôles automatiques : voyant orange si le réglage est coché sans
@@ -41,7 +41,7 @@ borne Windows avec une vraie clé.
 
 ## Photo supprimée en maintenance (0.31.0)
 
-Une photo supprimée depuis Données & export › « Photos » est aussi effacée de la clé
+Une photo supprimée depuis Événements › Photos & export › « Photos » est aussi effacée de la clé
 branchée (`BoothSoft-backup/sessions/<événement>/`, original et tirage dans `cadre/`), sur un
 fil à part, au mieux : une clé débranchée à ce moment garde sa copie.
 

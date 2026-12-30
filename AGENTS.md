@@ -171,7 +171,8 @@ Accès maintenance dans un scénario : 5 clics rapides en (50, 50) sur le live.
 | `src/kiosk/live_gl.rs` | Live vidéo en OpenGL direct (texture + shader : filtre, miroir, recadrage) |
 | `src/kiosk/burst.rs` | Mode rafale : prise de vue en série et écran de choix |
 | `src/kiosk/admin.rs` | Maintenance : code PIN, pages de réglages, thèmes, quota |
-| `src/kiosk/admin/photos.rs` | Maintenance › Données : photos d'un événement enregistré, page par page, et suppression d'une photo (borne, clé USB, donc jamais exportée ni envoyée) |
+| `src/kiosk/admin/nav.rs` | Maintenance : menu par catégories dépliantes, cartes dépliantes (`fold`) |
+| `src/kiosk/admin/photos.rs` | Maintenance › Photos & export : photos d'un événement enregistré, page par page, et suppression d'une photo (borne, clé USB, donc jamais exportée ni envoyée) |
 | `src/kiosk/admin/camera_page.rs` | Maintenance › Appareil photo : aperçu en direct, jauge de netteté, loupe, slider de mise au point, photo test, ISO, vitesse, ouverture, couleurs (`docs/CANON.md`) |
 | `src/kiosk/admin/keyboard.rs` | Clavier tactile de la maintenance (`docs/specs/TOUCH_KEYBOARD.md`) |
 | `src/camera.rs` | Fil caméra, sources (`FrameSource`), détection de mouvement et de présence |

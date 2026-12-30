@@ -20,7 +20,7 @@ jamais à ces fichiers.
   l'appareil gardé tel quel comme original). Taille : `BOOTHSOFT_CANON_SIZE` = `S1`
   (défaut, 2976×1984), `M`, `L` ou `keep`.
 - **Livre d'or vidéo** : les images de la visée, au rythme de l'appareil (29,97 img/s sur le
-  2000D d'après Canon). Avec « Filmer avec l'appareil photo » (Maintenance › Livre d'or,
+  2000D d'après Canon). Avec « Filmer avec l'appareil photo » (Maintenance › Prise de vue › Livre d'or,
   désactivé par défaut), l'appareil filme en plus chaque message lui-même : voir plus bas.
 - **Page « Appareil photo »** (Maintenance) : aperçu en direct non inversé, et tout ce qui suit.
   Un changement part tout de suite dans l'appareil et se voit dans l'aperçu ; « Enregistrer »
@@ -41,7 +41,7 @@ jamais à ces fichiers.
   propose les valeurs que l'appareil accepte à cet instant. « Par défaut » rend la main à
   l'appareil (ou à la règle de BoothSoft en mode M, ci-dessous). La vitesse et l'ouverture
   demandent la molette sur **M** (ou Tv / Av pour l'une des deux).
-- **Autofocus à chaque photo**, en option (Maintenance › Appareil photo › « Mise au point automatique », désactivée par défaut) :
+- **Autofocus à chaque photo**, en option (Maintenance › Prise de vue › Appareil photo › « Mise au point automatique », désactivée par défaut) :
   autofocus live sur les visages (mode réglé sur l'appareil au premier autofocus seulement, jamais quand l'option est désactivée) lancé 2 s avant la photo, arrêté 1,5 s plus tard, photo
   prise sans refaire le point. Dans une salle sombre (ISO 1600 et plus), l'autofocus live du
   2000D cherche et peut laisser la photo floue : le garder désactivé.
@@ -49,7 +49,7 @@ jamais à ces fichiers.
 - **Netteté** : en salle sombre l'ISO monte (1250+) et le lissage anti-bruit de l'appareil
   adoucit les détails. Éclairer la scène et régler « Réduction du bruit en ISO élevé » sur
   *Faible* dans le menu de l'appareil.
-- **Luminosité** (Maintenance › Appareil photo, en tiers de diaphragme) :
+- **Luminosité** (Maintenance › Prise de vue › Appareil photo, en tiers de diaphragme) :
   - molette sur **P, Tv ou Av** : correction d'exposition ;
   - molette sur **M**, vitesse et ouverture « Par défaut » : BoothSoft règle lui-même ouverture maximale, ISO auto et vitesse
     1/60 s décalée de la luminosité (+1 = 1/50 s, +3 = 1/30 s) ;
@@ -75,7 +75,7 @@ sur AF (mise au point depuis la borne).
 1. Une **carte SD** dans l'appareil, non verrouillée, classe 6 ou plus rapide (conseil de Canon).
 2. Dans le menu vidéo de l'appareil : **1920×1080** et enregistrement du son activé. Le système
    vidéo NTSC donne 30 img/s, PAL 25. En France, si un éclairage scintille à 30, prendre PAL.
-3. Maintenance › Livre d'or › « Filmer avec l'appareil photo », puis **un message d'essai** et
+3. Maintenance › Prise de vue › Livre d'or › « Filmer avec l'appareil photo », puis **un message d'essai** et
    une photo juste après. La même ligne affiche ensuite la vidéo reçue, ou la raison de l'échec.
 
 Le son du `.mov` vient du micro de l'appareil ; la copie `.avi` garde celui du micro de la borne.
