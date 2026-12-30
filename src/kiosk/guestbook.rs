@@ -22,6 +22,9 @@ const MIC_IDLE: Duration = Duration::from_secs(45);
 /// Level meter: 15 redraws per second at most.
 const METER_TICK: Duration = Duration::from_millis(66);
 
+/// The camera has its own movie recorder BoothSoft can use: not a webcam, nor a Nikon or a Sony.
+pub(super) fn camera_can_film(provider: &str) -> bool { !provider.is_empty() && provider != crate::ptp::PROVIDER_ID }
+
 #[derive(Default)]
 pub(super) struct GuestBook {
     mic: Option<MicStream>,
@@ -226,7 +229,7 @@ impl Kiosk {
     /// The camera films the messages itself: asked for, and not a webcam.
     fn films_in_camera(&self) -> bool {
         let settings = &self.storage.settings;
-        settings.guestbook_film && !settings.camera_provider.is_empty() && !settings.demo_mode
+        settings.guestbook_film && camera_can_film(&settings.camera_provider) && !settings.demo_mode
     }
 
     fn begin_recording(&mut self, ctx: &egui::Context) {

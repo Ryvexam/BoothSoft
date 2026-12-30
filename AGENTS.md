@@ -177,6 +177,7 @@ Accès maintenance dans un scénario : 5 clics rapides en (50, 50) sur le live.
 | `src/kiosk/admin/keyboard.rs` | Clavier tactile de la maintenance (`docs/specs/TOUCH_KEYBOARD.md`) |
 | `src/camera.rs` | Fil caméra, sources (`FrameSource`), détection de mouvement et de présence |
 | `src/canon/` | Canon EOS par le kit EDSDK chargé au lancement (fil `bs-canon`) : live, photo, mise au point (décompte et slider), loupe, exposition et couleurs, veille, films du livre d'or (`movie.rs`) |
+| `src/ptp/` | Nikon et Sony en USB, sans kit, par le pilote de Windows (`docs/NIKON_SONY.md`) : protocole et partie commune (`mod.rs`), `nikon.rs`, `sony.rs`, passage par Windows (`wpd.rs`), appareils simulés (`sim.rs`) |
 | `src/mjpeg.rs` | Décodage JPEG rapide (libjpeg-turbo), tolérant aux images corrompues |
 | `src/photo_worker.rs` | Fil photo : filtre, enregistrement, composition avec le cadre |
 | `src/compositor.rs` | Recadrage, redimensionnement (SIMD), pose du cadre PNG ; règle fixée par `docs/specs/frame-window-vectors.json` (partagée avec un site qui montre un aperçu) |
@@ -229,6 +230,8 @@ Détail des fils, des écrans et des données : `docs/ARCHITECTURE.md`.
 | `docs/GUEST_UI.md` | Parcours invité, règles de rendu, toutes les mesures | Avant de toucher à l'interface ou aux performances |
 | `docs/EXTENSIONS.md` | Point d'extension des caméras et du thème de marque (dépôt privé d'un exploitant) | Avant de toucher à `camera.rs` |
 | `docs/CANON.md` | Canon EOS : installation du kit, réglages de l'appareil, exposition, veille | Avant de toucher à `src/canon/` ou d'installer une borne Canon |
+| `docs/NIKON_SONY.md` | Nikon et Sony : réglages de l'appareil, fonctions, essais sans appareil | Avant de toucher à `src/ptp/` ou d'installer une borne Nikon ou Sony |
+| `COMPATIBILITY.md` | Liste officielle des appareils photo et imprimantes pris en charge | À chaque ajout ou retrait d'un modèle |
 | `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `NOTICE`, `LICENSE` | Vitrine et règles du projet open source | Avant toute publication |
 | `docs/specs/MAINTENANCE_PATTERNS.md` | Vocabulaire, fenêtre « Quitter sans enregistrer ? », historique à 3 versions, brouillons | Chantier M1, et avant tout travail dans la maintenance |
 | `docs/specs/EVENT_FRAMES.md` | Un cadre par événement : bibliothèque, choix, fabrication, migration | Chantier F1 |

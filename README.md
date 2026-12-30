@@ -87,8 +87,11 @@ actually needs: **a booth that powers on and works alone for a whole evening**.
 
 **Cameras**: USB webcams on every platform, and **Canon EOS** over USB (live view,
 full-resolution photos, focus, ISO, speed, aperture and colours set from the booth) through Canon's own kit loaded at
-run time — see [`docs/CANON.md`](docs/CANON.md). **Printers**: any printer installed on
+run time — see [`docs/CANON.md`](docs/CANON.md). **Nikon** and **Sony Alpha** over USB on Windows,
+nothing to install — see [`docs/NIKON_SONY.md`](docs/NIKON_SONY.md). **Printers**: any printer installed on
 the system; designed for 4×6 dye-sublimation printers (DNP and similar).
+
+**Models, connections and features: [`COMPATIBILITY.md`](COMPATIBILITY.md).**
 
 ### How a session goes
 
@@ -194,7 +197,7 @@ needs to be in this repository. Format: [`docs/ARCHITECTURE.md`](docs/ARCHITECTU
 
 ```mermaid
 flowchart LR
-    CAM["Camera thread<br/>webcam · Canon EOS"] -->|frames| UI["UI thread<br/>egui + OpenGL shader"]
+    CAM["Camera thread<br/>webcam · Canon · Nikon · Sony"] -->|frames| UI["UI thread<br/>egui + OpenGL shader"]
     UI -->|shot| PH["Photo thread<br/>filter · frame · JPEG"]
     PH -->|print| PR["Print thread<br/>system queue"]
     PH -->|files| DISK[("sessions/<br/>one folder per event")]
@@ -243,7 +246,7 @@ BoothSoft/
 - [x] Live view, filters, single photo and burst, print picker
 - [x] Event calendar, per-event folders, quotas and frames, website sync
 - [x] Watchdog, safe mode, signed one-button updates with rollback
-- [x] Canon EOS over USB, self-managed printer, USB backup
+- [x] Canon EOS, Nikon and Sony over USB, self-managed printer, USB backup
 - [x] Video guest book, English and French
 - [x] Photo review and deletion from maintenance
 - [x] Frame outline on the live view, one folder per event

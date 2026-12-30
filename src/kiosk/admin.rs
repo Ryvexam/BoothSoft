@@ -1757,7 +1757,7 @@ impl Kiosk {
                 step_u8(ui, pal, &mut self.storage.settings.guestbook_max_seconds, (10, 30), 5, |v| format!("{v} s"));
             });
             divider(ui, pal);
-            if !self.storage.settings.camera_provider.is_empty() {
+            if super::guestbook::camera_can_film(&self.storage.settings.camera_provider) {
                 let hint = match self.movie_note.as_ref().filter(|_| self.storage.settings.guestbook_film) {
                     Some(Ok(file)) => tr!(fr: format!("Dernière vidéo reçue : {file}"), en: format!("Last video received: {file}")),
                     Some(Err(error)) => tr!(fr: format!("Dernière vidéo non reçue : {error}"), en: format!("Last video not received: {error}")),

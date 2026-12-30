@@ -178,5 +178,8 @@ développe dans le dépôt public et profite aux webcams :
 - reprise automatique après débranchement, veille de l'appareil, maintien en éveil ;
 - page Caméra de la maintenance (état, batterie, taille de photo).
 
+Les Nikon et les Sony sont dans le dépôt public depuis le 30/12/2026, sans kit
+(`src/ptp/`, `docs/NIKON_SONY.md`).
+
 Une alternative entièrement libre pour les reflex (libgphoto2, sous Linux et macOS)
 pourra être ajoutée plus tard comme fournisseur **public**, sans rien changer au contrat.

@@ -35,9 +35,10 @@ pub struct Extensions {
 
 impl Default for Extensions {
     /// The official build: Canon EOS cameras (when Canon's kit is installed next to the
-    /// executable, `docs/CANON.md`), then webcams; official releases for updates.
+    /// executable, `docs/CANON.md`), Nikon and Sony cameras (Windows,
+    /// `docs/NIKON_SONY.md`), then webcams; official releases for updates.
     fn default() -> Self {
-        Self { cameras: vec![crate::canon::provider()], update: crate::update::Channel::default() }
+        Self { cameras: vec![crate::canon::provider(), crate::ptp::provider()], update: crate::update::Channel::default() }
     }
 }
 

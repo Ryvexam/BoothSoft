@@ -221,8 +221,8 @@ impl Kiosk {
                 ui.label(text(dial, 14.0, pal.muted));
             } else if !self.camera_lost {
                 divider(ui, pal);
-                ui.label(text(tr!(fr: "Cette caméra se règle toute seule : l'ISO, la vitesse et les couleurs ne sont réglables que sur un Canon EOS.",
-                    en: "This camera adjusts itself: ISO, speed and colours can only be set on a Canon EOS."), 14.0, pal.muted));
+                ui.label(text(tr!(fr: "Cette caméra se règle toute seule : l'ISO, la vitesse et les couleurs ne sont réglables que sur un appareil photo Canon, Nikon ou Sony.",
+                    en: "This camera adjusts itself: ISO, speed and colours can only be set on a Canon, Nikon or Sony camera."), 14.0, pal.muted));
             }
         });
         if !controls.items.is_empty() {
@@ -456,9 +456,13 @@ impl Kiosk {
             painter.circle(Pos2::new(x, rect.center().y), 20.0, pal.primary, Stroke::new(3.0_f32, pal.surface));
             if step(ui, tr!(fr: "Plus loin +", en: "Farther +")) { self.camera.send(CameraCommand::DriveLens(1)); }
         }));
+        let manual = self.camera_page.controls.lens_wants_manual;
         match &self.camera_page.lens_error {
+            Some(error) if manual => ui.label(text(tr!(fr: format!("L'objectif n'a pas bougé : {error}."), en: format!("The lens did not move: {error}.")), 13.5, pal.warn)),
             Some(error) => ui.label(text(tr!(fr: format!("L'objectif n'a pas bougé ({error}). Il est peut-être en bout de course, ou son interrupteur est sur MF : mettez-le sur AF."),
                 en: format!("The lens did not move ({error}). It may be at the end of its travel, or its switch is on MF: set it to AF.")), 13.5, pal.warn)),
+            None if manual => ui.label(text(tr!(fr: "Faites glisser et maintenez : plus loin du centre, plus vite. Relâchez pour arrêter. Les boutons avancent d'un cran fin. Appareil en mise au point manuelle (MF).",
+                en: "Drag and hold: farther from the centre, faster. Release to stop. The buttons move by one fine step. Camera on manual focus (MF)."), 13.5, pal.muted)),
             None => ui.label(text(tr!(fr: "Faites glisser et maintenez : plus loin du centre, plus vite. Relâchez pour arrêter. Les boutons avancent d'un cran fin. Interrupteur de l'objectif sur AF.",
                 en: "Drag and hold: farther from the centre, faster. Release to stop. The buttons move by one fine step. Lens switch on AF."), 13.5, pal.muted)),
         };
@@ -481,6 +485,8 @@ impl Kiosk {
                             let selected = camera.index == settings.camera_index && camera.provider == settings.camera_provider;
                             if ui.selectable_label(selected, &camera.name).clicked() {
                                 settings.camera_index = camera.index;
+                                // ISO, speed… are in each maker's own codes.
+                                if settings.camera_provider != camera.provider { settings.camera_controls.clear(); }
                                 settings.camera_provider.clone_from(&camera.provider);
                             }
                         }

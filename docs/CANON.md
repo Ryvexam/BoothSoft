@@ -14,6 +14,12 @@ Chemin différent : variable `BOOTHSOFT_EDSDK`. Sans eux, BoothSoft fonctionne a
 webcams et le journal dit `Canon: kit not found`. La mise à jour en un bouton ne touche
 jamais à ces fichiers.
 
+La version du kit doit connaître l'appareil : 13.10.20 ou plus récente pour l'EOS 250D,
+13.17.0 pour le R100, 13.17.11 pour couvrir aussi le R50 et le R8 ([historique de
+Canon](https://asia.canon/en/campaign/developerresources/camera/cap/edsdk-eos-digital-camera-sdk-release-note)).
+Prendre la dernière version convient à tous. Sur un hybride sans interrupteur AF/MF sur
+l'objectif, ce réglage est dans le menu de l'appareil.
+
 ## Ce que fait BoothSoft
 
 - Live de l'appareil, photo en pleine résolution transférée à l'ordinateur (JPEG de

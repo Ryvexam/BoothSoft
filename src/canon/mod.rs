@@ -726,6 +726,7 @@ impl Engine {
                 control, value: self.get_u32(property(control).0).ok(), options: self.options(control, mode),
             }).collect(),
             lens: true,
+            lens_wants_manual: false,
             zoom: true,
         }
     }

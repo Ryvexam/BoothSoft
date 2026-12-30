@@ -83,7 +83,7 @@ impl.Bind(ref.component("i18n")) {
 
 ael.Component("camera") {
     title = "Camera"
-    statement = "Camera thread and frame sources (webcam, synthetic, Canon EDSDK on its own thread), fast JPEG decoding, motion and presence detection, device discovery."
+    statement = "Camera thread and frame sources (webcam, synthetic, Canon EDSDK on its own thread, Nikon and Sony over PTP), fast JPEG decoding, motion and presence detection, device discovery."
     uses = [
         ael.Use(ref.component("app")) { purpose = "Log lines." }
         ael.Use(ref.component("printing")) { purpose = "Printer discovery shares the devices thread." }
@@ -95,7 +95,7 @@ ael.Component("camera") {
     ]
 }
 impl.Bind(ref.component("camera")) {
-    owns = [impl.glob("src/camera.rs"), impl.glob("src/canon/**"), impl.glob("src/mjpeg.rs"), impl.glob("src/devices.rs")]
+    owns = [impl.glob("src/camera.rs"), impl.glob("src/canon/**"), impl.glob("src/ptp/**"), impl.glob("src/mjpeg.rs"), impl.glob("src/devices.rs")]
 }
 
 ael.Component("imaging") {

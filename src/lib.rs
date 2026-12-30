@@ -15,6 +15,7 @@ pub mod autostart;
 pub mod avi;
 pub mod camera;
 pub mod canon;
+pub mod ptp;
 pub mod compositor;
 pub mod devices;
 pub mod disk;

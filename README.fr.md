@@ -88,9 +88,12 @@ vraiment besoin : **une borne qu'on allume et qui tient seule toute une soirée*
 
 **Appareils photo** : webcams USB sur tous les systèmes, et **Canon EOS** en USB (live,
 photos pleine résolution, mise au point, ISO, vitesse, ouverture et couleurs réglés depuis la borne) grâce au kit de Canon
-chargé au lancement — voir [`docs/CANON.md`](docs/CANON.md). **Imprimantes** : toute
+chargé au lancement — voir [`docs/CANON.md`](docs/CANON.md). **Nikon** et **Sony Alpha** en USB sous Windows,
+sans rien installer — voir [`docs/NIKON_SONY.md`](docs/NIKON_SONY.md). **Imprimantes** : toute
 imprimante installée sur le système ; pensé pour les imprimantes 10×15 à sublimation
 thermique (DNP et équivalentes).
+
+**Modèles, branchements et fonctions : [`COMPATIBILITY.md`](COMPATIBILITY.md).**
 
 ### Déroulé d'une séance
 
@@ -198,7 +201,7 @@ besoin d'être dans ce dépôt. Format : [`docs/ARCHITECTURE.md`](docs/ARCHITECT
 
 ```mermaid
 flowchart LR
-    CAM["Fil caméra<br/>webcam · Canon EOS"] -->|images| UI["Fil d'interface<br/>egui + shader OpenGL"]
+    CAM["Fil caméra<br/>webcam · Canon · Nikon · Sony"] -->|images| UI["Fil d'interface<br/>egui + shader OpenGL"]
     UI -->|photo| PH["Fil photo<br/>filtre · cadre · JPEG"]
     PH -->|tirage| PR["Fil d'impression<br/>file du système"]
     PH -->|fichiers| DISK[("sessions/<br/>un dossier par événement")]
@@ -247,7 +250,7 @@ BoothSoft/
 - [x] Live, filtres, une photo et rafale, choix des tirages
 - [x] Calendrier des événements, dossiers, quotas et cadres par événement, synchronisation avec le site
 - [x] Gardien, mode sans échec, mises à jour signées en un bouton avec retour arrière
-- [x] Canon EOS en USB, imprimante auto-gérée, copie sur clé USB
+- [x] Canon EOS, Nikon et Sony en USB, imprimante auto-gérée, copie sur clé USB
 - [x] Livre d'or vidéo, français et anglais
 - [x] Tri et suppression des photos depuis la maintenance
 - [x] Contour du cadre sur le live, un dossier par événement

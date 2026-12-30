@@ -101,6 +101,8 @@ pub struct Controls {
     pub items: Vec<ControlState>,
     /// [`FrameSource::drive_lens`] works.
     pub lens: bool,
+    /// The lens only moves with the camera set to manual focus (the others: to autofocus).
+    pub lens_wants_manual: bool,
     /// [`FrameSource::set_zoom`] magnifies the sensor's own picture.
     pub zoom: bool,
 }

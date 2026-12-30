@@ -1,5 +1,16 @@
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-30
+
+### Added
+- **Nikon and Sony Alpha cameras over USB** on Windows, with no maker's kit and no driver to install (`src/ptp/`, `docs/NIKON_SONY.md`): live view, real photos by the camera without a memory card, focus slider, autofocus before the photo, ISO, speed, aperture, white balance, metering, brightness and battery, on the same maintenance page as a Canon. The Nikon goes in MTP/PTP mode, the Sony in « PC Remote » mode. Exercised with simulated cameras (`BOOTHSOFT_SIMULATED_PTP`), not yet with real ones.
+- `COMPATIBILITY.md`: the official list of supported cameras, linked from the README.
+- `docs/CANON.md`: version of Canon's kit needed by the EOS 250D, R100, R50 and R8.
+
+### Changed
+- Choosing a camera of another make forgets the ISO, speed, aperture and colours set for the previous one: each maker has its own codes.
+- « Filmer avec l'appareil photo » is only offered with a camera that can do it.
+
 ## [0.39.0] - 2026-12-30
 
 ### Changed
